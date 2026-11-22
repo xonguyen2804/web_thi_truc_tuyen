@@ -25,18 +25,43 @@ public class AttemptDAO {
         public String getOptionText() { return optionText; }
     }
 
+    public static class ImageDTO {
+        public int imageId;
+        public String fileName;
+        public String contentType;
+        public byte[] imageData;
+
+        public int getImageId() {
+            return imageId;
+        }
+
+        public String getFileName() {
+            return fileName;
+        }
+
+        public String getContentType() {
+            return contentType;
+        }
+
+        public byte[] getImageData() {
+            return imageData;
+        }
+    }
+
     public static class QuestionDTO {
         public int questionId;
         public String questionText;
         public String questionType;
         public BigDecimal points;
         public List<OptionDTO> options = new ArrayList<>();
+        public List<ImageDTO> images = new ArrayList<>();
 
         public int getQuestionId() { return questionId; }
         public String getQuestionText() { return questionText; }
         public String getQuestionType() { return questionType; }
         public BigDecimal getPoints() { return points; }
         public List<OptionDTO> getOptions() { return options; }
+        public List<ImageDTO> getImages() { return images;}
     }
 
     public static class SessionViewDTO {
@@ -285,7 +310,9 @@ public class AttemptDAO {
             }
         }
 
-        String insSql = "INSERT INTO attempts(session_id, user_id, attempt_number, started_at, status)VALUES (?, ?, ?, NULL, 'IN_PROGRESS')";
+        String insSql = "INSERT INTO attempts "
+        + "(session_id, user_id, attempt_number, started_at, status) "
+        + "VALUES (?, ?, ?, CURRENT_TIMESTAMP, 'IN_PROGRESS')";
         try (Connection conn = getActiveConnection();
              PreparedStatement ps = conn.prepareStatement(insSql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, sessionId);
@@ -325,6 +352,8 @@ public class AttemptDAO {
                     q.questionType = rs.getString("question_type");
                     q.points = rs.getBigDecimal("points");
                     q.options = loadOptions(q.questionId, conn);
+                    q.images = loadQuestionImages(q.questionId, conn);
+
                     list.add(q);
                 }
             }
@@ -671,5 +700,36 @@ public class AttemptDAO {
             getExamWaitingInfo(attemptId, userId);
 
         return current != null && current.getStartedAt() != null;
+    }
+    public List<ImageDTO> loadQuestionImages(
+        int questionId, Connection conn) throws SQLException {
+
+        List<ImageDTO> list = new ArrayList<>();
+
+        String sql = "SELECT image_id, file_name, content_type, image_data "
+                + "FROM Question_Images "
+                + "WHERE question_id = ? "
+                + "ORDER BY display_order ASC";
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, questionId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                while (rs.next()) {
+                    ImageDTO image = new ImageDTO();
+
+                    image.imageId = rs.getInt("image_id");
+                    image.fileName = rs.getString("file_name");
+                    image.contentType = rs.getString("content_type");
+                    image.imageData = rs.getBytes("image_data");
+
+                    list.add(image);
+                }
+            }
+        }
+
+        return list;
     }
 }

@@ -2,6 +2,8 @@
 <%@ page import="java.util.List" %>
 <%@ page import="com.onlineexam.dao.AttemptDAO.QuestionDTO" %>
 <%@ page import="com.onlineexam.dao.AttemptDAO.OptionDTO" %>
+<%@ page import="java.util.Base64" %>
+<%@ page import="com.onlineexam.dao.AttemptDAO.ImageDTO" %>
 <%
     int attemptId = (Integer) request.getAttribute("attemptId");
     String examTitle = (String) request.getAttribute("examTitle");
@@ -98,6 +100,35 @@
                                 <%= "TRUE_FALSE".equalsIgnoreCase(q.questionType) ? "ĐÚNG / SAI" : ("SHORT_ANSWER".equalsIgnoreCase(q.questionType) ? "TRẢ LỜI NGẮN" : "TRẮC NGHIỆM") %>
                             </span>
                         </div>
+
+                        <% if (q.getImages() != null && !q.getImages().isEmpty()) { %>
+
+                        <div class="student-question-images">
+
+                            <% for (ImageDTO image : q.getImages()) {
+
+                                String contentType = image.getContentType();
+
+                                if (contentType == null || !contentType.matches(
+                                        "image/(png|jpeg|gif|webp)")) {
+                                    continue;
+                                }
+
+                                String base64 = Base64.getEncoder()
+                                        .encodeToString(image.getImageData());
+                            %>
+
+                                <img
+                                    src="data:<%= contentType %>;base64,<%= base64 %>"
+                                    alt="Hình ảnh câu hỏi"
+                                >
+
+                            <% } %>
+
+                        </div>
+
+                    <% } %>
+
 
                         <!-- 1. Dạng trả lời ngắn-->
                         <% if ("SHORT_ANSWER".equalsIgnoreCase(q.questionType)) { %>
