@@ -36,3 +36,100 @@
 .exam-start-btn.exam-active {
     background: #16a34a;
 }
+
+/* Hộp thoại xác nhận nộp bài hiển thị ngay trong trang fullscreen. */
+.exam-submit-overlay[hidden] {
+    display: none;
+}
+
+.exam-submit-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(15, 23, 42, 0.80);
+}
+
+.exam-submit-dialog {
+    width: min(100%, 420px);
+    box-sizing: border-box;
+    padding: 26px;
+    border-radius: 12px;
+    background: #fff;
+    color: #0f172a;
+    text-align: center;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+}
+
+.exam-submit-dialog h3 {
+    margin: 0 0 12px;
+    font-size: 20px;
+}
+
+.exam-submit-dialog p {
+    margin: 0 0 24px;
+}
+
+.exam-submit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+}
+
+.exam-submit-actions button {
+    padding: 11px 16px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.exam-cancel-btn {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+
+.exam-confirm-btn {
+    background: #2563eb;
+    color: #fff;
+    border-color: #2563eb !important;
+}
+
+.exam-submit-actions button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+/* Vi pham thi: thong bao trong trang, khong dung alert() gay mat fullscreen. */
+.exam-violation-indicator {
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: #fef3c7;
+    color: #92400e;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.exam-violation-indicator.exam-violation-danger {
+    background: #fee2e2;
+    color: #991b1b;
+}
+.exam-violation-toast[hidden] { display: none; }
+.exam-violation-toast {
+    position: fixed;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(92vw, 560px);
+    padding: 14px 20px;
+    border-radius: 9px;
+    z-index: 100001;
+    background: #991b1b;
+    color: #fff;
+    box-shadow: 0 8px 24px rgba(0,0,0,.23);
+    text-align: center;
+    font-weight: 600;
+}

@@ -120,6 +120,16 @@
             </div>
         <% } %>
 
+        <% if (request.getAttribute("errorMessage") != null) { %>
+            <div class="exam-alert exam-alert-error">
+                <span class="exam-alert-icon">!</span>
+                <div>
+                    <strong>Không thể xử lý đề thi</strong>
+                    <p><%= request.getAttribute("errorMessage") %></p>
+                </div>
+            </div>
+        <% } %>
+
         <!-- THỐNG KÊ -->
         <section class="stats-grid exams-overview">
 
@@ -218,17 +228,17 @@
                         <div class="exam-upload-area">
                             <div class="exam-upload-icon">📁</div>
                             <div class="exam-upload-title">
-                                Chọn tệp đề thi định dạng .txt
+                                Chọn tệp đề thi định dạng .txt, .pdf hoặc .docx
                             </div>
                             <div class="exam-upload-desc">
-                                Dung lượng tối đa 5MB
+                                Hỗ trợ TXT, PDF, DOCX. Dung lượng tối đa 5MB.
                             </div>
 
                             <input
                                 type="file"
                                 id="examFile"
                                 name="examFile"
-                                accept=".txt"
+                                accept=".txt,.pdf,.docx"
                                 class="exam-file-input">
                         </div>
 
