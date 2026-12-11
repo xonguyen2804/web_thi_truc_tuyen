@@ -7,6 +7,8 @@ import java.time.LocalDateTime;
  * Model cho bảng Users trong cơ sở dữ liệu OnlineExam.
  */
 public class User implements Serializable{
+    private static final long serialVersionUID = 1L;
+    
     private int userId;
     private String username;
     private String passwordHash;
