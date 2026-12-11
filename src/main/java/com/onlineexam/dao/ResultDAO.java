@@ -68,22 +68,39 @@ public class ResultDAO {
         public void setAnswers(List<AnswerResultDTO> answers) { this.answers = answers; }
     }
 
-    public AttemptResultDetailDTO getAttemptResult(int attemptId) throws SQLException {
+    public AttemptResultDetailDTO getStudentAttemptResult(int attemptId, int userId) throws SQLException {
         String sqlAttempt = """
-            SELECT a.*, e.exam_title AS exam_title, e.pass_score, es.session_name, u.full_name
+            SELECT a.*, e.exam_title AS exam_title, e.pass_score,
+                es.session_name, u.full_name
             FROM attempts a
             JOIN exam_sessions es ON a.session_id = es.session_id
             JOIN exams e ON es.exam_id = e.exam_id
             JOIN users u ON a.user_id = u.user_id
             WHERE a.attempt_id = ?
-        """;
+            AND a.user_id = ?
+            AND a.status = 'GRADED'
+            """;
 
-        String sqlAnswers = """
-            SELECT aa.*, q.question_text, q.question_type
-            FROM attempt_answers aa
-            JOIN questions q ON aa.question_id = q.question_id
-            WHERE aa.attempt_id = ?
-        """;
+       String sqlAnswers = """
+            SELECT
+                eq.question_id,
+                q.question_text,
+                q.question_type,
+                aa.answer_text,
+                COALESCE(aa.is_correct, 0) AS is_correct,
+                COALESCE(aa.points_awarded, 0) AS points_awarded
+            FROM attempts a
+            JOIN exam_sessions es ON es.session_id = a.session_id
+            JOIN exam_questions eq ON eq.exam_id = es.exam_id
+            JOIN questions q ON q.question_id = eq.question_id
+            LEFT JOIN attempt_answers aa
+                ON aa.attempt_id = a.attempt_id
+                AND aa.question_id = eq.question_id
+            WHERE a.attempt_id = ?
+            AND a.user_id = ?
+            AND a.status = 'GRADED'
+            ORDER BY eq.display_order
+            """;
 
         DateTimeFormatter dtf = DateTimeFormatter.ofPattern("HH:mm - dd/MM/yyyy");
 
@@ -93,6 +110,7 @@ public class ResultDAO {
             // 1. Tải thông tin chung bài thi
             try (PreparedStatement ps = conn.prepareStatement(sqlAttempt)) {
                 ps.setInt(1, attemptId);
+                ps.setInt(2, userId);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (rs.next()) {
                         detail = new AttemptResultDetailDTO();
@@ -123,6 +141,7 @@ public class ResultDAO {
 
             try (PreparedStatement psAns = conn.prepareStatement(sqlAnswers)) {
                 psAns.setInt(1, attemptId);
+                psAns.setInt(2, userId);
                 try (ResultSet rsAns = psAns.executeQuery()) {
                     while (rsAns.next()) {
                         totalCount++;

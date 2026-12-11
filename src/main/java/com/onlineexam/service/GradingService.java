@@ -17,6 +17,37 @@ public class GradingService {
     }
 
     public BigDecimal gradeAttempt(int attemptId) {
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+
+            try {
+                BigDecimal score = getExistingGrade(conn, attemptId);
+
+                if (score == null) {
+                    score = calculateAndSaveGrade(conn, attemptId);
+                }
+
+                conn.commit();
+                return score;
+
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw e;
+            }
+
+        } catch (SQLException e) {
+            throw new IllegalStateException(
+                    "Không thể hoàn tất chấm điểm cho lượt thi " + attemptId, e
+            );
+        }
+    }
+
+    private BigDecimal calculateAndSaveGrade(Connection conn, int attemptId)
+            throws SQLException { 
         BigDecimal totalScore = BigDecimal.ZERO;
 
         // 1. Lấy danh sách các câu trả lời của thí sinh trong attempt này
@@ -30,10 +61,8 @@ public class GradingService {
 
         String sqlUpdateAnswer = "UPDATE attempt_answers SET is_correct = ?, points_awarded = ? WHERE answer_id = ?";
 
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement psAns = conn.prepareStatement(sqlAnswers);
-             PreparedStatement psUp = conn.prepareStatement(sqlUpdateAnswer)) {
-
+        try (PreparedStatement psAns = conn.prepareStatement(sqlAnswers);
+            PreparedStatement psUp = conn.prepareStatement(sqlUpdateAnswer)) {
             psAns.setInt(1, attemptId);
             try (ResultSet rs = psAns.executeQuery()) {
                 while (rs.next()) {
@@ -50,12 +79,16 @@ public class GradingService {
                     // 1. CHẤM CÂU HỎI TRẮC NGHIỆM (SINGLE)
                     // ==========================================
                     if ("SINGLE".equalsIgnoreCase(questionType)) {
-                        String sqlSingle = "SELECT o.is_correct " +
-                                           "FROM attempt_answer_options aao " +
-                                           "JOIN options o ON aao.option_id = o.option_id " +
-                                           "WHERE aao.answer_id = ? LIMIT 1";
+                        String sqlSingle = """
+                            SELECT o.is_correct
+                            FROM attempt_answer_options aao
+                            JOIN options o ON o.option_id = aao.option_id
+                            WHERE aao.answer_id = ?
+                            AND o.question_id = ?
+                            """;
                         try (PreparedStatement psS = conn.prepareStatement(sqlSingle)) {
                             psS.setInt(1, answerId);
+                            psS.setInt(2, questionId);
                             try (ResultSet rsS = psS.executeQuery()) {
                                 if (rsS.next()) {
                                     isCorrect = rsS.getBoolean("is_correct");
@@ -78,67 +111,39 @@ public class GradingService {
                     // Đúng 4 ý: 1.00 điểm
                     // ==========================================
                     else if ("TRUE_FALSE".equalsIgnoreCase(questionType)) {
+                        String sqlTrueFalse = """
+                            SELECT COUNT(*) AS correct_count
+                            FROM attempt_answer_options aao
+                            JOIN options o ON o.option_id = aao.option_id
+                            WHERE aao.answer_id = ?
+                            AND o.question_id = ?
+                            AND aao.selected_value IS NOT NULL
+                            AND aao.selected_value = o.is_correct
+                            """;
 
-                        // Lấy tất cả option của câu hỏi này trong DB
-                        Map<Integer, Boolean> correctMap = new HashMap<>();
-                        String sqlOpts = "SELECT option_id, is_correct FROM options WHERE question_id = ?";
+                        try (PreparedStatement ps = conn.prepareStatement(sqlTrueFalse)) {
+                            ps.setInt(1, answerId);
+                            ps.setInt(2, questionId);
 
-                        try (PreparedStatement psO = conn.prepareStatement(sqlOpts)) {
-                            psO.setInt(1, questionId);
+                            try (ResultSet result = ps.executeQuery()) {
+                                result.next();
+                                int correctCount = result.getInt("correct_count");
 
-                            try (ResultSet rsO = psO.executeQuery()) {
-                                while (rsO.next()) {
-                                    correctMap.put(
-                                        rsO.getInt("option_id"),
-                                        rsO.getBoolean("is_correct")
+                                switch (correctCount) {
+                                    case 0 -> awardedPoints = BigDecimal.ZERO;
+                                    case 1 -> awardedPoints = new BigDecimal("0.10");
+                                    case 2 -> awardedPoints = new BigDecimal("0.25");
+                                    case 3 -> awardedPoints = new BigDecimal("0.50");
+                                    case 4 -> {
+                                        awardedPoints = new BigDecimal("1.00");
+                                        isCorrect = true;
+                                    }
+                                    default -> throw new IllegalStateException(
+                                            "Số ý đúng vượt quá biểu điểm của câu đúng/sai."
                                     );
                                 }
                             }
                         }
-
-                        // Lấy danh sách option_id mà học sinh đã chọn là ĐÚNG
-                        Set<Integer> studentSelectedTrue = new HashSet<>();
-                        String sqlSelected =
-                            "SELECT option_id FROM attempt_answer_options WHERE answer_id = ?";
-
-                        try (PreparedStatement psSel = conn.prepareStatement(sqlSelected)) {
-                            psSel.setInt(1, answerId);
-
-                            try (ResultSet rsSel = psSel.executeQuery()) {
-                                while (rsSel.next()) {
-                                    studentSelectedTrue.add(rsSel.getInt("option_id"));
-                                }
-                            }
-                        }
-
-                        // Nếu không chọn bất kỳ ý nào thì không được tính điểm
-                        if (!studentSelectedTrue.isEmpty()) {
-
-                            int correctSubCount = 0;
-
-                            for (Map.Entry<Integer, Boolean> entry : correctMap.entrySet()) {
-                                int optId = entry.getKey();
-                                boolean shouldBeTrue = entry.getValue();
-                                boolean studentMarkedTrue = studentSelectedTrue.contains(optId);
-
-                                if (shouldBeTrue == studentMarkedTrue) {
-                                    correctSubCount++;
-                                }
-                            }
-
-                            // Áp dụng biểu điểm
-                            if (correctSubCount == 1) {
-                                awardedPoints = new BigDecimal("0.10");
-                            } else if (correctSubCount == 2) {
-                                awardedPoints = new BigDecimal("0.25");
-                            } else if (correctSubCount == 3) {
-                                awardedPoints = new BigDecimal("0.50");
-                            } else if (correctSubCount == 4) {
-                                awardedPoints = new BigDecimal("1.00");
-                                isCorrect = true;
-                            }
-                        }
-
                     }
 
                     // ==========================================
@@ -177,19 +182,63 @@ public class GradingService {
                 }
             }
             psUp.executeBatch();
+            String sqlUpdateAttempt = """
+                UPDATE attempts
+                SET score = ?, status = 'GRADED', graded_at = NOW()
+                WHERE attempt_id = ?
+                  AND status = 'SUBMITTED'
+                """;
 
-            // Cập nhật tổng điểm và trạng thái GRADED cho Attempt
-            String sqlUpdateAttempt = "UPDATE attempts SET score = ?, status = 'GRADED', graded_at = NOW() WHERE attempt_id = ?";
             try (PreparedStatement psAtt = conn.prepareStatement(sqlUpdateAttempt)) {
                 psAtt.setBigDecimal(1, totalScore);
                 psAtt.setInt(2, attemptId);
-                psAtt.executeUpdate();
+
+                if (psAtt.executeUpdate() != 1) {
+                    throw new SQLException(
+                            "Không thể chuyển lượt thi từ SUBMITTED sang GRADED."
+                    );
+                }
             }
 
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
+        }  
         return totalScore;
+    }
+
+    private BigDecimal getExistingGrade(Connection conn, int attemptId)
+            throws SQLException {
+        String sql = """
+            SELECT status, score
+            FROM attempts
+            WHERE attempt_id = ?
+            FOR UPDATE
+            """;
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, attemptId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new IllegalStateException("Không tìm thấy lượt thi.");
+                }
+
+                String status = rs.getString("status");
+
+                if ("GRADED".equalsIgnoreCase(status)) {
+                    BigDecimal score = rs.getBigDecimal("score");
+                    if (score == null) {
+                        throw new IllegalStateException(
+                                "Bài đã chấm nhưng thiếu điểm tổng; cần kiểm tra dữ liệu."
+                        );
+                    }
+                    return score;
+                }
+
+                if (!"SUBMITTED".equalsIgnoreCase(status)) {
+                    throw new IllegalStateException("Chỉ chấm bài đã nộp.");
+                }
+
+                return null;
+            }
+        }
     }
 }

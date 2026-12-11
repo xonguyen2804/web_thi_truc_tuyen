@@ -1,11 +1,6 @@
 package com.onlineexam.controller;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.sql.Timestamp;
 import com.onlineexam.dao.AttemptDAO;
-import com.onlineexam.dao.ExamSessionDAO;
-import com.onlineexam.model.ExamSession;
 import com.onlineexam.model.User;
 import com.onlineexam.service.GradingService;
 
@@ -30,7 +25,6 @@ import java.util.List;
 public class AttemptServlet extends HttpServlet {
 
     private final AttemptDAO attemptDAO = new AttemptDAO();
-    private final ExamSessionDAO sessionDAO = new ExamSessionDAO();
     private final GradingService gradingService = new GradingService();
 
     // =========================================================
@@ -271,183 +265,41 @@ public class AttemptServlet extends HttpServlet {
             HttpServletRequest request,
             HttpServletResponse response,
             User user
-    ) throws ServletException, IOException {
-
-        Integer sessionId = parsePositiveInt(
-            request.getParameter("sessionId")
-        );
-
-        String inputPassword = request.getParameter("sessionPassword");
+    ) throws IOException {
+        String contextPath = request.getContextPath();
+        Integer sessionId = parsePositiveInt(request.getParameter("sessionId"));
 
         if (sessionId == null) {
-            response.sendRedirect(
-                request.getContextPath() + "/student/exams"
-            );
+            response.sendRedirect(contextPath + "/student/exams");
             return;
         }
 
         try {
-            // 1. Lấy thông tin ca thi
-            ExamSession examSession = sessionDAO.findById(sessionId);
-
-            if (examSession == null) {
-                response.sendRedirect(
-                    request.getContextPath() + "/student/exams?error=Ca+thi+khong+ton+tai"
-                );
-                return;
-            }
-
-            // 2. Tạo hoặc lấy Attempt của học sinh
-            int attemptId = attemptDAO.getOrCreateActiveAttempt(
-                sessionId,
-                user.getUserId()
+            AttemptDAO.StartResult result = attemptDAO.beginAttempt(
+                    sessionId,
+                    user.getUserId(),
+                    request.getParameter("sessionPassword")
             );
 
-            // 3. Kiểm tra Attempt có thuộc học sinh hiện tại không
-            AttemptDAO.ExamWaitingDTO examInfo =
-                attemptDAO.getExamWaitingInfo(
-                    attemptId,
-                    user.getUserId()
+            switch (result.status()) {
+                case STARTED -> response.sendRedirect(
+                        contextPath + "/student/take-exam?attemptId=" + result.attemptId()
                 );
-
-            if (examInfo == null) {
-                response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN,
-                    "Bạn không có quyền truy cập lượt thi này."
+                case SESSION_UNAVAILABLE -> response.sendError(
+                        HttpServletResponse.SC_FORBIDDEN,
+                        "Ca thi chưa tới giờ, đã kết thúc hoặc đã đóng."
                 );
-                return;
+                case WRONG_PASSWORD -> response.sendRedirect(
+                        contextPath + "/student/exams?error=Mat+khau+phong+thi+khong+dung"
+                );
             }
-
-            /*
-            * 4. Chỉ xác thực mật khẩu và ghi started_at
-            * nếu đây là lượt thi chưa bắt đầu.
-            *
-            * Nếu đã bắt đầu trước đó:
-            * - Không yêu cầu nhập lại mật khẩu.
-            * - Không cập nhật lại started_at.
-            */
-            if (examInfo.getStartedAt() == null) {
-
-                if (!"OPEN".equalsIgnoreCase(examSession.getStatus())) {
-                    response.sendRedirect(
-                        request.getContextPath()
-                        + "/student/exams?error=Ca+thi+chua+duoc+mo"
-                    );
-                    return;
-                }
-
-                String correctPassword = examSession.getSessionPassword();
-
-                if (correctPassword != null && !correctPassword.isBlank()) {
-
-                    if (inputPassword == null
-                            || !correctPassword.trim().equals(inputPassword.trim())) {
-
-                        response.sendRedirect(
-                            request.getContextPath()
-                            + "/student/exams?error=Mat+khau+phong+thi+khong+dung"
-                        );
-                        return;
-                    }
-                }
-
-                // Ghi nhận thời điểm bắt đầu đúng một lần
-                boolean started = attemptDAO.startExam(
-                    attemptId,
-                    user.getUserId()
-                );
-
-                if (!started) {
-                    response.sendError(
-                        HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                        "Không thể bắt đầu bài thi."
-                    );
-                    return;
-                }
-            }
-
-            // 5. Đọc lại thời gian còn lại sau khi bắt đầu
-            AttemptDAO.ExamWaitingDTO updatedInfo =
-                attemptDAO.getExamWaitingInfo(
-                    attemptId,
-                    user.getUserId()
-                );
-
-            if (updatedInfo == null || updatedInfo.getStartedAt() == null) {
-                response.sendError(
-                    HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Không thể xác định thời điểm bắt đầu thi."
-                );
-                return;
-            }
-
-            long remainingSeconds = updatedInfo.getRemainingSeconds();
-
-            if (remainingSeconds <= 0) {
-                response.sendError(
-                    HttpServletResponse.SC_GONE,
-                    "Bài thi đã hết thời gian."
-                );
-                return;
-            }
-
-            // 6. Tải câu hỏi
-            AttemptDAO.TakeExamDetailDTO detail =
-                attemptDAO.getTakeExamDetail(
-                    attemptId,
-                    user.getUserId()
-                );
-
-            if (detail == null) {
-                response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN,
-                    "Không thể truy cập bài thi này."
-                );
-                return;
-            }
-
-            // 7. Đưa dữ liệu sang JSP
-            request.setAttribute("attemptId", detail.getAttemptId());
-            request.setAttribute("examTitle", detail.getExamTitle());
-            request.setAttribute("sessionName", detail.getSessionName());
-            request.setAttribute("durationMinutes", detail.getDurationMinutes());
-            request.setAttribute("questions", detail.getQuestions());
-            request.setAttribute("remainingSeconds", remainingSeconds);
-
-            // 8. Hiển thị đề thi ngay, không qua trang chờ
-            request.getRequestDispatcher(
-                "/WEB-INF/views/student/take-exam.jsp"
-            ).forward(request, response);
-
         } catch (SQLException e) {
-            e.printStackTrace();
-
+            getServletContext().log("Không thể bắt đầu lượt thi.", e);
             response.sendError(
-                HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                "Lỗi khi xác thực và bắt đầu bài thi."
+                    HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Không thể bắt đầu bài thi."
             );
         }
-    }
-
-    // =========================================================
-    // 5. CALCULATE REMAINING TIME
-    // =========================================================
-
-    private long calculateRemainingSeconds(
-            Timestamp startedAt,
-            int durationMinutes
-    ) {
-
-        LocalDateTime startTime = startedAt.toLocalDateTime();
-
-        LocalDateTime endTime = startTime.plusMinutes(durationMinutes);
-
-        long remaining = Duration.between(
-            LocalDateTime.now(),
-            endTime
-        ).getSeconds();
-
-        return Math.max(remaining, 0);
     }
 
     // =========================================================
@@ -478,13 +330,33 @@ public class AttemptServlet extends HttpServlet {
                 request.getParameterMap()
             );
 
-            gradingService.gradeAttempt(attemptId);
+            try {
+                gradingService.gradeAttempt(attemptId);
+            } catch (IllegalStateException gradingError) {
+                getServletContext().log(
+                        "Đã nhận bài nhưng chưa xác nhận được kết quả chấm. attemptId="
+                                + attemptId,
+                        gradingError
+                );
+
+                response.setStatus(HttpServletResponse.SC_ACCEPTED);
+                response.setContentType("text/plain;charset=UTF-8");
+                response.getWriter().println(
+                        "Hệ thống đã nhận bài của bạn. "
+                        + "Kết quả chưa sẵn sàng. Bạn không cần nộp lại."
+                );
+                return;
+            }
 
             response.sendRedirect(
                 request.getContextPath()
                 + "/student/results?attemptId=" + attemptId
             );
-
+        } catch (AttemptDAO.SubmissionExpiredException e) {
+            response.sendError(
+                    HttpServletResponse.SC_GONE,
+                    "Đã hết thời gian nhận bài của lượt thi này."
+            );
         } catch (Exception e) {
 
             e.printStackTrace();

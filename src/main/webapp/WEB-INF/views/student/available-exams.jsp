@@ -58,7 +58,7 @@
     <div class="available-session-list">
         <% if (sessions != null && !sessions.isEmpty()) {
             for (SessionViewDTO s : sessions) {
-                boolean isOpen = "OPEN".equalsIgnoreCase(s.getStatus());
+                boolean isOpen = s.isCanStart();
                 boolean hasPass = s.isHasPassword();
         %>
             <div class="available-exam-card">
@@ -67,7 +67,7 @@
 
                     <div class="available-exam-badges">
                         <span class="badge <%= isOpen ? "badge-open" : "badge-sched" %>">
-                            <%= isOpen ? "🟢 ĐANG MỞ PHÒNG" : "🕒 LÊN LỊCH CHỜ" %>
+                            <%= isOpen ? "🟢 ĐANG MỞ PHÒNG" : "🕒 NGOÀI GIỜ THI" %>
                         </span>
 
                         <% if (hasPass) { %>
@@ -117,7 +117,7 @@
                         <button type="button"
                                 class="available-disabled-btn"
                                 disabled>
-                            Chưa mở
+                            Ngoài giờ vào thi   
                         </button>
                     <% } %>
                 </div>

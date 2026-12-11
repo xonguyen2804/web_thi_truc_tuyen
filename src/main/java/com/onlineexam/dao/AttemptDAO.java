@@ -16,6 +16,9 @@ import java.util.Map;
 public class AttemptDAO {
 
     // --- CÁC DTO PHỤC VỤ CONTROLLER VÀ VIEW ---
+    private static final int SUBMISSION_GRACE_SECONDS = 10;
+    private static final String ATTEMPT_DEADLINE_SQL =
+        "LEAST(es.end_time, TIMESTAMPADD(MINUTE, e.duration_minutes, a.started_at))";
 
     public static class OptionDTO {
         public int optionId;
@@ -73,6 +76,7 @@ public class AttemptDAO {
         public String startTime;
         public String endTime;
         public boolean hasPassword;
+        private boolean canStart;
 
         public int getSessionId() { return sessionId; }
         public String getSessionName() { return sessionName; }
@@ -82,6 +86,7 @@ public class AttemptDAO {
         public String getStartTime() { return startTime; }
         public String getEndTime() { return endTime; }
         public boolean isHasPassword() { return hasPassword; }
+        public boolean isCanStart() { return canStart; }
     }
 
     public static class TakeExamDetailDTO {
@@ -186,6 +191,12 @@ public class AttemptDAO {
         }
     }
 
+    public static final class SubmissionExpiredException extends SQLException {
+        public SubmissionExpiredException() {
+            super("Bài thi đã quá hạn nộp.");
+        }
+    }
+
     private Connection connection;
 
     public AttemptDAO() {}
@@ -254,7 +265,12 @@ public class AttemptDAO {
     public List<SessionViewDTO> findAvailableSessions() throws SQLException {
         List<SessionViewDTO> list = new ArrayList<>();
         String sql = """
-            SELECT es.*, e.exam_title AS exam_title, e.duration_minutes
+            SELECT es.*, e.exam_title AS exam_title, e.duration_minutes,
+                (
+                    es.status IN ('OPEN', 'SCHEDULED')
+                    AND CURRENT_TIMESTAMP(6) >= es.start_time
+                    AND CURRENT_TIMESTAMP(6) < es.end_time
+                ) AS can_start
             FROM exam_sessions es
             JOIN exams e ON es.exam_id = e.exam_id
             WHERE es.status IN ('OPEN', 'SCHEDULED')
@@ -267,6 +283,7 @@ public class AttemptDAO {
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 SessionViewDTO s = new SessionViewDTO();
+                s.canStart = rs.getBoolean("can_start");
                 s.sessionId = rs.getInt("session_id");
                 s.sessionName = rs.getString("session_name");
                 s.examTitle = rs.getString("exam_title");
@@ -288,42 +305,152 @@ public class AttemptDAO {
     }
 
     // 2. Lấy hoặc tạo mới lượt làm bài (IN_PROGRESS)
-    public int getOrCreateActiveAttempt(int sessionId, int userId) throws SQLException {
-        String findSql = "SELECT attempt_id FROM attempts WHERE session_id = ? AND user_id = ? AND status = 'IN_PROGRESS' ORDER BY attempt_id DESC LIMIT 1";
-        try (Connection conn = getActiveConnection();
-             PreparedStatement ps = conn.prepareStatement(findSql)) {
-            ps.setInt(1, sessionId);
-            ps.setInt(2, userId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) return rs.getInt("attempt_id");
-            }
-        }
+    public enum StartStatus {
+        STARTED,
+        SESSION_UNAVAILABLE,
+        WRONG_PASSWORD
+    }
 
-        int nextAttemptNumber = 1;
-        String countSql = "SELECT COALESCE(MAX(attempt_number), 0) + 1 FROM attempts WHERE session_id = ? AND user_id = ?";
-        try (Connection conn = getActiveConnection();
-             PreparedStatement psC = conn.prepareStatement(countSql)) {
-            psC.setInt(1, sessionId);
-            psC.setInt(2, userId);
-            try (ResultSet rsC = psC.executeQuery()) {
-                if (rsC.next()) nextAttemptNumber = rsC.getInt(1);
-            }
-        }
+    public record StartResult(StartStatus status, int attemptId) {}
 
-        String insSql = "INSERT INTO attempts "
-        + "(session_id, user_id, attempt_number, started_at, status) "
-        + "VALUES (?, ?, ?, CURRENT_TIMESTAMP, 'IN_PROGRESS')";
-        try (Connection conn = getActiveConnection();
-             PreparedStatement ps = conn.prepareStatement(insSql, Statement.RETURN_GENERATED_KEYS)) {
-            ps.setInt(1, sessionId);
-            ps.setInt(2, userId);
-            ps.setInt(3, nextAttemptNumber);
-            ps.executeUpdate();
-            try (ResultSet rs = ps.getGeneratedKeys()) {
-                if (rs.next()) return rs.getInt(1);
+    public StartResult beginAttempt(
+            int sessionId,
+            int userId,
+            String inputPassword
+    ) throws SQLException {
+        String lockSessionSql = """
+            SELECT session_id
+            FROM exam_sessions
+            WHERE session_id = ?
+            FOR UPDATE
+            """;
+
+        String sessionSql = """
+            SELECT session_password,
+                (
+                    status IN ('OPEN', 'SCHEDULED')
+                    AND CURRENT_TIMESTAMP(6) >= start_time
+                    AND CURRENT_TIMESTAMP(6) < end_time
+                ) AS can_start
+            FROM exam_sessions
+            WHERE session_id = ?
+            """;
+
+        String existingSql = """
+            SELECT attempt_id, started_at
+            FROM attempts
+            WHERE session_id = ?
+            AND user_id = ?
+            AND status = 'IN_PROGRESS'
+            ORDER BY attempt_id DESC
+            LIMIT 1
+            """;
+
+        String resumePendingSql = """
+            UPDATE attempts
+            SET started_at = CURRENT_TIMESTAMP(6)
+            WHERE attempt_id = ?
+            AND status = 'IN_PROGRESS'
+            AND started_at IS NULL
+            """;
+
+        String insertSql = """
+            INSERT INTO attempts
+                (session_id, user_id, attempt_number, started_at, status)
+            SELECT ?, ?, COALESCE(MAX(attempt_number), 0) + 1,
+                CURRENT_TIMESTAMP(6), 'IN_PROGRESS'
+            FROM attempts
+            WHERE session_id = ? AND user_id = ?
+            """;
+
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+
+            try {
+                try (PreparedStatement ps = conn.prepareStatement(lockSessionSql)) {
+                    ps.setInt(1, sessionId);
+
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next()) {
+                            conn.rollback();
+                            return new StartResult(StartStatus.SESSION_UNAVAILABLE, 0);
+                        }
+                    }
+                }
+
+                try (PreparedStatement ps = conn.prepareStatement(sessionSql)) {
+                    ps.setInt(1, sessionId);
+
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next() || !rs.getBoolean("can_start")) {
+                            conn.rollback();
+                            return new StartResult(StartStatus.SESSION_UNAVAILABLE, 0);
+                        }
+
+                        String password = rs.getString("session_password");
+
+                        if (password != null && !password.isBlank()
+                                && (inputPassword == null
+                                    || !password.trim().equals(inputPassword.trim()))) {
+                            conn.rollback();
+                            return new StartResult(StartStatus.WRONG_PASSWORD, 0);
+                        }
+                    }
+                }
+
+                int attemptId = 0;
+                boolean alreadyStarted = false;
+
+                try (PreparedStatement ps = conn.prepareStatement(existingSql)) {
+                    ps.setInt(1, sessionId);
+                    ps.setInt(2, userId);
+
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            attemptId = rs.getInt("attempt_id");
+                            alreadyStarted = rs.getTimestamp("started_at") != null;
+                        }
+                    }
+                }
+
+                if (attemptId == 0) {
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            insertSql, Statement.RETURN_GENERATED_KEYS)) {
+                        ps.setInt(1, sessionId);
+                        ps.setInt(2, userId);
+                        ps.setInt(3, sessionId);
+                        ps.setInt(4, userId);
+                        ps.executeUpdate();
+
+                        try (ResultSet rs = ps.getGeneratedKeys()) {
+                            if (!rs.next()) {
+                                throw new SQLException("Không lấy được ID lượt thi.");
+                            }
+
+                            attemptId = rs.getInt(1);
+                        }
+                    }
+                } else if (!alreadyStarted) {
+                    try (PreparedStatement ps = conn.prepareStatement(resumePendingSql)) {
+                        ps.setInt(1, attemptId);
+
+                        if (ps.executeUpdate() != 1) {
+                            throw new SQLException("Không thể bắt đầu lượt thi.");
+                        }
+                    }
+                }
+
+                conn.commit();
+                return new StartResult(StartStatus.STARTED, attemptId);
+            } catch (SQLException e) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw e;
             }
         }
-        return 0;
     }
 
     // 3. Tải câu hỏi và các lựa chọn
@@ -436,24 +563,32 @@ public class AttemptDAO {
                 // Xác minh lượt thi thuộc học sinh hiện tại
                 // và vẫn đang trong trạng thái làm bài.
                 String ownershipSql = """
-                    SELECT attempt_id
-                    FROM attempts
-                    WHERE attempt_id = ?
-                    AND user_id = ?
-                    AND status = 'IN_PROGRESS'
+                    SELECT a.started_at,
+                        %s AS deadline_at
+                    FROM attempts a
+                    JOIN exam_sessions es ON es.session_id = a.session_id
+                    JOIN exams e ON e.exam_id = es.exam_id
+                    WHERE a.attempt_id = ?
+                    AND a.user_id = ?
+                    AND a.status = 'IN_PROGRESS'
                     FOR UPDATE
-                """;
+                    """.formatted(ATTEMPT_DEADLINE_SQL);
 
-                try (PreparedStatement psOwner =
-                            conn.prepareStatement(ownershipSql)) {
-
+                try (PreparedStatement psOwner = conn.prepareStatement(ownershipSql)) {
                     psOwner.setInt(1, attemptId);
                     psOwner.setInt(2, userId);
 
                     try (ResultSet rsOwner = psOwner.executeQuery()) {
                         if (!rsOwner.next()) {
                             throw new SQLException(
-                                "Lượt thi không hợp lệ hoặc không thuộc tài khoản hiện tại."
+                                    "Lượt thi không hợp lệ hoặc đã được nộp."
+                            );
+                        }
+
+                        if (rsOwner.getTimestamp("started_at") == null
+                                || rsOwner.getTimestamp("deadline_at") == null) {
+                            throw new SQLException(
+                                    "Lượt thi chưa bắt đầu hoặc chưa xác định được hạn nộp."
                             );
                         }
                     }
@@ -467,6 +602,27 @@ public class AttemptDAO {
                     JOIN attempts a ON es.session_id = a.session_id
                     WHERE a.attempt_id = ?
                 """;
+
+                String deadlineSql = """
+                    SELECT CURRENT_TIMESTAMP(6) >= es.start_time
+                        AND CURRENT_TIMESTAMP(6) <= TIMESTAMPADD(SECOND, ?, %s)
+                        AS can_submit
+                    FROM attempts a
+                    JOIN exam_sessions es ON es.session_id = a.session_id
+                    JOIN exams e ON e.exam_id = es.exam_id
+                    WHERE a.attempt_id = ?
+                    """.formatted(ATTEMPT_DEADLINE_SQL);
+
+                try (PreparedStatement psDeadline = conn.prepareStatement(deadlineSql)) {
+                    psDeadline.setInt(1, SUBMISSION_GRACE_SECONDS);
+                    psDeadline.setInt(2, attemptId);
+
+                    try (ResultSet rsDeadline = psDeadline.executeQuery()) {
+                        if (!rsDeadline.next() || !rsDeadline.getBoolean("can_submit")) {
+                            throw new SubmissionExpiredException();
+                        }
+                    }
+                }
 
                 List<Integer> singleQIds = new ArrayList<>();
                 List<Integer> tfQIds = new ArrayList<>();
@@ -492,55 +648,125 @@ public class AttemptDAO {
                 String insAnsSql = "INSERT INTO attempt_answers (attempt_id, question_id, points_awarded) VALUES (?, ?, 0)";
                 String insOptSql = "INSERT INTO attempt_answer_options (answer_id, option_id) VALUES (?, ?)";
 
-                // 5.1 Lưu trắc nghiệm 1 đáp án (SINGLE)
-                for (int qId : singleQIds) {
-                    String[] vals = parameterMap.get("q_" + qId);
-                    String optIdStr = (vals != null && vals.length > 0) ? vals[0] : null;
-                    if (optIdStr != null && !optIdStr.isBlank()) {
-                        int answerId = 0;
-                        try (PreparedStatement psA = conn.prepareStatement(insAnsSql, Statement.RETURN_GENERATED_KEYS)) {
-                            psA.setInt(1, attemptId);
-                            psA.setInt(2, qId);
-                            psA.executeUpdate();
-                            try (ResultSet rsKey = psA.getGeneratedKeys()) {
-                                if (rsKey.next()) answerId = rsKey.getInt(1);
-                            }
+                // 5.1 Lưu trắc nghiệm một đáp án (SINGLE)
+                String insertSingleOptionSql = """
+                    INSERT INTO attempt_answer_options (answer_id, option_id)
+                    SELECT ?, o.option_id
+                    FROM options o
+                    WHERE o.option_id = ?
+                    AND o.question_id = ?
+                    """;
+
+                try (PreparedStatement psAnswer = conn.prepareStatement(
+                            insAnsSql, Statement.RETURN_GENERATED_KEYS);
+                    PreparedStatement psOption = conn.prepareStatement(insertSingleOptionSql)) {
+
+                    for (int questionId : singleQIds) {
+                        String[] values = parameterMap.get("q_" + questionId);
+
+                        // Nút radio chưa được chọn: giữ hành vi bỏ trống câu.
+                        if (values == null || values.length == 0) {
+                            continue;
                         }
-                        if (answerId > 0) {
-                            try (PreparedStatement psO = conn.prepareStatement(insOptSql)) {
-                                psO.setInt(1, answerId);
-                                psO.setInt(2, Integer.parseInt(optIdStr));
-                                psO.executeUpdate();
+
+                        if (values.length != 1) {
+                            throw new SQLException(
+                                    "Câu một đáp án chỉ được có một lựa chọn."
+                            );
+                        }
+
+                        String value = values[0];
+                        if (value == null || value.isBlank()) {
+                            continue;
+                        }
+
+                        int optionId;
+                        try {
+                            optionId = Integer.parseInt(value.trim());
+                        } catch (NumberFormatException e) {
+                            throw new SQLException("Mã lựa chọn không hợp lệ.", e);
+                        }
+
+                        psAnswer.setInt(1, attemptId);
+                        psAnswer.setInt(2, questionId);
+                        psAnswer.executeUpdate();
+
+                        int answerId;
+                        try (ResultSet keys = psAnswer.getGeneratedKeys()) {
+                            if (!keys.next()) {
+                                throw new SQLException("Không lấy được mã câu trả lời vừa lưu.");
                             }
+                            answerId = keys.getInt(1);
+                        }
+
+                        psOption.setInt(1, answerId);
+                        psOption.setInt(2, optionId);
+                        psOption.setInt(3, questionId);
+
+                        if (psOption.executeUpdate() != 1) {
+                            throw new SQLException("Lựa chọn không thuộc câu hỏi đang trả lời.");
                         }
                     }
                 }
 
-                // 5.2 Lưu trắc nghiệm đúng/sai (TRUE_FALSE)
-                for (int qId : tfQIds) {
-                    List<OptionDTO> options = loadOptions(qId, conn);
-                    int answerId = 0;
-                    try (PreparedStatement psA = conn.prepareStatement(insAnsSql, Statement.RETURN_GENERATED_KEYS)) {
-                        psA.setInt(1, attemptId);
-                        psA.setInt(2, qId);
-                        psA.executeUpdate();
-                        try (ResultSet rsKey = psA.getGeneratedKeys()) {
-                            if (rsKey.next()) answerId = rsKey.getInt(1);
-                        }
-                    }
-                    if (answerId > 0) {
-                        try (PreparedStatement psO = conn.prepareStatement(insOptSql)) {
-                            for (OptionDTO opt : options) {
-                                String[] vals = parameterMap.get("tf_opt_" + opt.optionId);
-                                String choice = (vals != null && vals.length > 0) ? vals[0] : null;
-                                if ("true".equalsIgnoreCase(choice)) {
-                                    psO.setInt(1, answerId);
-                                    psO.setInt(2, opt.optionId);
-                                    psO.addBatch();
-                                }
+                // 5.2 Lưu từng ý của câu đúng/sai
+                String insertTrueFalseOptionSql = """
+                    INSERT INTO attempt_answer_options (
+                        answer_id, option_id, selected_value
+                    )
+                    VALUES (?, ?, ?)
+                    """;
+
+                try (PreparedStatement psAnswer = conn.prepareStatement(
+                            insAnsSql, Statement.RETURN_GENERATED_KEYS);
+                    PreparedStatement psOption = conn.prepareStatement(insertTrueFalseOptionSql)) {
+
+                    for (int questionId : tfQIds) {
+                        List<OptionDTO> options = loadOptions(questionId, conn);
+
+                        psAnswer.setInt(1, attemptId);
+                        psAnswer.setInt(2, questionId);
+                        psAnswer.executeUpdate();
+
+                        int answerId;
+                        try (ResultSet keys = psAnswer.getGeneratedKeys()) {
+                            if (!keys.next()) {
+                                throw new SQLException(
+                                        "Không lấy được mã câu trả lời đúng/sai vừa lưu."
+                                );
                             }
-                            psO.executeBatch();
+                            answerId = keys.getInt(1);
                         }
+
+                        for (OptionDTO option : options) {
+                            String[] values = parameterMap.get("tf_opt_" + option.optionId);
+
+                            if (values == null) {
+                                // Học sinh chưa chọn Đúng hoặc Sai cho ý này.
+                                continue;
+                            }
+
+                            if (values.length != 1) {
+                                throw new SQLException("Mỗi ý chỉ được chọn Đúng hoặc Sai một lần.");
+                            }
+
+                            boolean selectedValue;
+                            if ("true".equalsIgnoreCase(values[0])) {
+                                selectedValue = true;
+                            } else if ("false".equalsIgnoreCase(values[0])) {
+                                selectedValue = false;
+                            } else {
+                                throw new SQLException("Giá trị trả lời đúng/sai không hợp lệ.");
+                            }
+
+                            psOption.setInt(1, answerId);
+                            psOption.setInt(2, option.optionId);
+                            psOption.setBoolean(3, selectedValue);
+                            psOption.addBatch();
+                        }
+
+                        psOption.executeBatch();
+                        psOption.clearBatch();
                     }
                 }
 
@@ -602,17 +828,14 @@ public class AttemptDAO {
                 e.duration_minutes,
 
                 CASE
-                    WHEN a.started_at IS NULL THEN 0
+                    WHEN a.started_at IS NULL OR CURRENT_TIMESTAMP(6) < es.start_time THEN 0
                     ELSE GREATEST(
                         0,
-                        TIMESTAMPDIFF(
-                            SECOND,
-                            NOW(),
-                            DATE_ADD(
-                                a.started_at,
-                                INTERVAL e.duration_minutes MINUTE
-                            )
-                        )
+                        CEILING(TIMESTAMPDIFF(
+                            MICROSECOND,
+                            CURRENT_TIMESTAMP(6),
+                            %s
+                        ) / 1000000.0)
                     )
                 END AS remaining_seconds
 
@@ -625,7 +848,7 @@ public class AttemptDAO {
             WHERE a.attempt_id = ?
             AND a.user_id = ?
             AND a.status = 'IN_PROGRESS'
-        """;
+        """.formatted(ATTEMPT_DEADLINE_SQL);
 
         try (Connection conn = getActiveConnection();
             PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -667,40 +890,6 @@ public class AttemptDAO {
         return null;
     }
 
-    public boolean startExam(
-        int attemptId,
-        int userId
-    ) throws SQLException {
-
-        String sql = """
-            UPDATE attempts
-            SET started_at = NOW()
-            WHERE attempt_id = ?
-            AND user_id = ?
-            AND status = 'IN_PROGRESS'
-            AND started_at IS NULL
-        """;
-
-        try (Connection conn = getActiveConnection();
-            PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, attemptId);
-            ps.setInt(2, userId);
-
-            int affected = ps.executeUpdate();
-
-            if (affected > 0) {
-                return true;
-            }
-        }
-
-        // Nếu chưa cập nhật được, kiểm tra xem Attempt
-        // đã được bắt đầu trước đó hay chưa.
-        ExamWaitingDTO current =
-            getExamWaitingInfo(attemptId, userId);
-
-        return current != null && current.getStartedAt() != null;
-    }
     public List<ImageDTO> loadQuestionImages(
         int questionId, Connection conn) throws SQLException {
 

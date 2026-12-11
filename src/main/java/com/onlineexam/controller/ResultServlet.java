@@ -2,11 +2,14 @@ package com.onlineexam.controller;
 
 import com.onlineexam.dao.ResultDAO;
 import com.onlineexam.dao.ResultDAO.AttemptResultDetailDTO;
+import com.onlineexam.model.User;
+
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
 import java.sql.SQLException;
@@ -20,18 +23,59 @@ public class ResultServlet extends HttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
-        String attemptIdStr = request.getParameter("attemptId");
-        if (attemptIdStr == null || attemptIdStr.isBlank()) {
+        response.setHeader("Cache-Control", "no-store");
+
+        HttpSession session = request.getSession(false);
+        Object sessionUser = session == null ? null : session.getAttribute("user");
+
+        if (!(sessionUser instanceof User user)) {
+            response.sendRedirect(request.getContextPath() + "/auth/login");
+            return;
+        }
+
+        if (user.getRole() == null
+                || !"STUDENT".equalsIgnoreCase(user.getRole().getRoleName())) {
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Trang kết quả này dành cho học sinh."
+            );
+            return;
+        }
+
+        String attemptIdParam = request.getParameter("attemptId");
+        if (attemptIdParam == null || attemptIdParam.isBlank()) {
             response.sendRedirect(request.getContextPath() + "/student/dashboard");
             return;
         }
 
+        int attemptId;
         try {
-            int attemptId = Integer.parseInt(attemptIdStr);
-            AttemptResultDetailDTO detail = resultDAO.getAttemptResult(attemptId);
+            attemptId = Integer.parseInt(attemptIdParam);
+        } catch (NumberFormatException e) {
+            response.sendError(
+                    HttpServletResponse.SC_BAD_REQUEST,
+                    "Mã lượt thi không hợp lệ."
+            );
+            return;
+        }
+
+        if (attemptId <= 0) {
+            response.sendError(
+                    HttpServletResponse.SC_BAD_REQUEST,
+                    "Mã lượt thi phải là số nguyên dương."
+            );
+            return;
+        }
+
+        try {
+            AttemptResultDetailDTO detail =
+                    resultDAO.getStudentAttemptResult(attemptId, user.getUserId());
 
             if (detail == null) {
-                response.sendRedirect(request.getContextPath() + "/student/dashboard");
+                response.sendError(
+                        HttpServletResponse.SC_NOT_FOUND,
+                        "Không tìm thấy kết quả đã công bố cho tài khoản này."
+                );
                 return;
             }
 
@@ -48,13 +92,15 @@ public class ResultServlet extends HttpServlet {
             request.setAttribute("correctCount", detail.getCorrectCount());
             request.setAttribute("totalQuestions", detail.getTotalQuestions());
 
-            request.getRequestDispatcher("/WEB-INF/views/student/results.jsp").forward(request, response);
+            request.getRequestDispatcher("/WEB-INF/views/student/results.jsp")
+                    .forward(request, response);
 
-        } catch (NumberFormatException e) {
-            response.sendRedirect(request.getContextPath() + "/student/dashboard");
         } catch (SQLException e) {
-            e.printStackTrace();
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Lỗi nạp kết quả bài thi: " + e.getMessage());
+            getServletContext().log("Lỗi đọc kết quả của lượt thi " + attemptId, e);
+            response.sendError(
+                    HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Không thể tải kết quả lúc này. Vui lòng thử lại sau."
+            );
         }
     }
 }
