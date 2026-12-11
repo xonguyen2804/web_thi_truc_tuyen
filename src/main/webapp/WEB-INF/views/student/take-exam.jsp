@@ -15,7 +15,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><%= examTitle %> | Làm Bài Thi</title>
     <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/student.css?v=3">
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/exam-security.css?v=1">
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/exam-security.css?v=3">
 </head>
 <body>
 <div id="fullscreenOverlay"
@@ -32,9 +32,9 @@
     ">
 
 <div>
-    <h2>Chuẩn bị vào làm bài</h2>
+    <h2 id="fullscreenOverlayTitle">Chuẩn bị vào làm bài</h2>
 
-    <p>
+    <p id="fullscreenOverlayDescription">
         Vui lòng chuyển sang chế độ toàn màn hình
         để bắt đầu làm bài thi.
     </p>
@@ -55,6 +55,24 @@
 </div>
 </div>
 
+
+<div id="violationToast" class="exam-violation-toast" role="status" aria-live="polite" hidden></div>
+
+<!-- Hộp thoại ở trong trang: không dùng confirm() vì có thể làm thoát fullscreen. -->
+<div id="submitConfirmModal" class="exam-submit-overlay" role="dialog"
+     aria-modal="true" aria-labelledby="submitConfirmTitle" hidden>
+    <div class="exam-submit-dialog">
+        <h3 id="submitConfirmTitle">Xác nhận nộp bài</h3>
+        <p>Bạn có chắc chắn muốn nộp bài thi ngay bây giờ không?</p>
+        <div class="exam-submit-actions">
+            <button type="button" id="cancelSubmitBtn" class="exam-cancel-btn"
+                    onclick="cancelExamSubmission()">Tiếp tục làm bài</button>
+            <button type="button" id="confirmSubmitBtn" class="exam-confirm-btn"
+                    onclick="submitExamOnce()">Xác nhận nộp bài</button>
+        </div>
+    </div>
+</div>
+
 <header class="exam-topbar">
      <a href="${pageContext.request.contextPath}/student/dashboard"
         class="exam-home-btn"
@@ -67,6 +85,7 @@
         <span class="exam-attempt-id">Mã phiên thi: #<%= attemptId %></span>
     </div>
 
+    <div id="violationIndicator" class="exam-violation-indicator" role="status">Vi phạm: 0/3</div>
     <div class="exam-timer">
         <span class="exam-timer-icon">⏱</span>
         <div>
@@ -235,12 +254,8 @@
 
                 clearInterval(timerInterval);
 
-                alert(
-                    "Đã hết thời gian làm bài! " +
-                    "Hệ thống sẽ tự động nộp bài."
-                );
-
-                examForm.submit();
+                // Hết giờ: nộp trực tiếp, không gọi alert() để tránh mất fullscreen.
+                submitExamOnce();
             }
         }
 
@@ -250,12 +265,44 @@
             updateTimer,
             250
         );
+
+        if (remainingSeconds <= 0) updateTimer();
     });
 
+    // Đảm bảo mỗi lần làm bài chỉ gửi yêu cầu nộp đúng một lần.
+    let examSubmissionStarted = false;
+
     function confirmSubmit() {
-        if (confirm("Bạn có chắc chắn muốn nộp bài thi ngay bây giờ không?")) {
-            document.getElementById('examForm').submit();
+        if (examSubmissionStarted) return;
+
+        document.getElementById("submitConfirmModal").hidden = false;
+        document.getElementById("confirmSubmitBtn").focus();
+    }
+
+    function cancelExamSubmission() {
+        if (examSubmissionStarted) return;
+
+        document.getElementById("submitConfirmModal").hidden = true;
+        document.querySelector(".student-submit-btn").focus();
+    }
+
+    function submitExamOnce() {
+        if (examSubmissionStarted) return;
+        examSubmissionStarted = true;
+        window.examSubmissionInProgress = true;
+
+        // Bật cờ TRƯỚC khi điều hướng khỏi trang thi.
+        // fullscreenchange / blur / visibilitychange do nộp bài sẽ bị bỏ qua.
+        if (window.ExamSecurity) {
+            window.ExamSecurity.beginSubmission();
         }
+
+        document.getElementById("submitConfirmModal").hidden = true;
+        const submitBtn = document.getElementById("confirmSubmitBtn");
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Đang nộp bài...";
+
+        HTMLFormElement.prototype.submit.call(document.getElementById("examForm"));
     }
 
     function confirmLeaveExam() {
@@ -265,6 +312,6 @@
         );
     }
 </script>
-<script src="${pageContext.request.contextPath}/assets/js/exam-security.js?v=1"></script>
+<script src="${pageContext.request.contextPath}/assets/js/exam-security.js?v=3"></script>
 </body>
 </html>
