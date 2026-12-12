@@ -1,149 +1,192 @@
-
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ page import="java.util.List" %>
+<%@ page import="com.onlineexam.model.Role" %>
 <%@ page import="com.onlineexam.model.User" %>
 
 <%!
-    // Escape dữ liệu trước khi hiển thị lên HTML
-    private String escapeHtml(String text) {
-        if (text == null) return "";
+    private String escapeHtml(String value) {
+        if (value == null) {
+            return "";
+        }
 
-        return text.replace("&", "&amp;")
-                   .replace("<", "&lt;")
-                   .replace(">", "&gt;")
-                   .replace("\"", "&quot;")
-                   .replace("'", "&#39;");
+        return value.replace("&", "&amp;")
+                    .replace("<", "&lt;")
+                    .replace(">", "&gt;")
+                    .replace("\"", "&quot;")
+                    .replace("'", "&#39;");
+    }
+
+    private String statusLabel(String status) {
+        if ("ACTIVE".equals(status)) {
+            return "Hoạt động";
+        }
+        if ("INACTIVE".equals(status)) {
+            return "Ngừng hoạt động";
+        }
+        if ("LOCKED".equals(status)) {
+            return "Đã khóa";
+        }
+        return "Chưa xác định";
     }
 %>
 
 <%
-    List<User> users =
-        (List<User>) request.getAttribute("users");
+    List<User> users = (List<User>) request.getAttribute("users");
+    List<Role> roles = (List<Role>) request.getAttribute("roles");
 
-    String contextPath = request.getContextPath();
+    if (users == null) {
+        users = List.of();
+    }
+    if (roles == null) {
+        roles = List.of();
+    }
+
+    User editing = (User) request.getAttribute("editingUser");
+    User currentAdmin = (User) session.getAttribute("user");
+    String message = (String) request.getAttribute("message");
+
+    boolean editMode = editing != null;
+    int currentAdminId = currentAdmin == null ? -1 : currentAdmin.getUserId();
+    boolean editingSelf = editMode && editing.getUserId() == currentAdminId;
+
+    int selectedRoleId = editMode && editing.getRole() != null
+            ? editing.getRole().getRoleId()
+            : -1;
+
+    String selectedStatus = editMode ? editing.getStatus() : "ACTIVE";
+    String usersUrl = request.getContextPath() + "/admin/users";
+    String adminUrl = request.getContextPath() + "/admin";
 %>
 
 <!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Quản lý tài khoản - OnlineExam</title>
 
     <style>
-        .list-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 20px;
-}
-
-.list-header h3 {
-    margin: 0;
-}
-
-.add-btn {
-    background: #2563eb;
-    color: white;
-    border: none;
-    padding: 11px 18px;
-    border-radius: 8px;
-    font-size: 14px;
-    font-weight: bold;
-    cursor: pointer;
-}
-
-.add-btn:hover {
-    background: #1d4ed8;
-}
-
-.add-form {
-    display: none;
-    margin-bottom: 24px;
-    padding: 20px;
-    background: #f8fafc;
-    border: 1px solid #e5e7eb;
-    border-radius: 10px;
-}
-
-.add-form input,
-.add-form select {
-    width: 100%;
-    padding: 10px;
-    margin: 8px 0 14px;
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
-}
-
-.form-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 16px;
-}
-
-@media (max-width: 600px) {
-    .form-grid {
-        grid-template-columns: 1fr;
-    }
-}
-        * {
-            box-sizing: border-box;
-        }
+        * { box-sizing: border-box; }
 
         body {
             margin: 0;
-            font-family: Arial, sans-serif;
-            background: #f4f7fc;
             color: #243047;
+            background: #f4f7fc;
+            font-family: Arial, sans-serif;
+            line-height: 1.5;
         }
 
-        .header {
+        header {
+            padding: 18px 24px;
+            color: #fff;
             background: #192b47;
-            color: white;
-            padding: 20px 36px;
-        }
-
-        .header h2 {
-            margin: 0;
-        }
-
-        .container {
-            max-width: 1200px;
-            margin: 35px auto;
-            padding: 0 20px;
-        }
-
-        .top-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 16px;
-            margin-bottom: 25px;
-        }
-
-        .top-bar h1 {
-            margin: 0;
-            font-size: 26px;
-        }
-
-        .back-btn {
-            display: inline-block;
-            text-decoration: none;
-            color: #2563eb;
             font-weight: bold;
         }
 
-        .card {
-            background: white;
+        main {
+            max-width: 1200px;
+            margin: 28px auto;
+            padding: 0 16px;
+        }
+
+        .page-heading,
+        .list-heading,
+        .actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .page-heading,
+        .list-heading {
+            justify-content: space-between;
+        }
+
+        h1, h2 { margin: 0; }
+        h1 { font-size: 26px; }
+        h2 { font-size: 19px; }
+
+        a { color: #1d4ed8; }
+
+        .panel,
+        .message {
+            margin-top: 18px;
+            padding: 20px;
+            background: #fff;
+            border: 1px solid #dbe4ef;
             border-radius: 12px;
-            padding: 24px;
-            box-shadow: 0 4px 16px rgba(0,0,0,0.05);
+        }
+
+        .message {
+            color: #193766;
+            background: #eff6ff;
+        }
+
+        summary {
+            cursor: pointer;
+            color: #1d4ed8;
+            font-weight: bold;
+        }
+
+        details[open] summary { margin-bottom: 16px; }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px 18px;
+            margin: 16px 0;
+        }
+
+        label {
+            display: grid;
+            gap: 5px;
+            font-weight: bold;
+        }
+
+        input, select, button { font: inherit; }
+
+        input:not([type="hidden"]), select {
+            width: 100%;
+            min-height: 42px;
+            padding: 8px 10px;
+            color: inherit;
+            background: #fff;
+            border: 1px solid #aebed1;
+            border-radius: 7px;
+        }
+
+        .field-value {
+            font-weight: normal;
+        }
+
+        .hint {
+            margin: 0;
+            color: #475569;
+            font-size: 14px;
+        }
+
+        .button {
+            padding: 8px 14px;
+            border: 1px solid transparent;
+            border-radius: 7px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .button-primary {
+            color: #fff;
+            background: #1d4ed8;
+        }
+
+        .button-delete {
+            color: #991b1b;
+            background: #fff;
+            border-color: #f0a9a9;
         }
 
         .table-wrapper {
+            margin-top: 12px;
             overflow-x: auto;
         }
 
@@ -153,212 +196,237 @@
         }
 
         th, td {
-            padding: 14px;
+            padding: 12px;
+            border-bottom: 1px solid #e5eaf2;
             text-align: left;
-            border-bottom: 1px solid #e5e7eb;
+            vertical-align: top;
         }
 
         th {
-            background: #f0f4fa;
-            font-weight: bold;
+            background: #eef4fb;
+            white-space: nowrap;
         }
 
-        tr:hover {
-            background: #f8fafc;
-        }
+        .table-actions { min-width: 125px; }
+        .table-actions form { margin: 0; }
 
         .status {
             display: inline-block;
-            padding: 6px 12px;
+            padding: 3px 9px;
+            color: #475569;
+            background: #eef2f6;
             border-radius: 20px;
             font-size: 13px;
-            font-weight: bold;
+            white-space: nowrap;
         }
 
-        .active {
-            background: #dcfce7;
+        .status-active {
             color: #166534;
+            background: #dcfce7;
         }
 
-        .inactive {
-            background: #fee2e2;
+        .status-locked {
             color: #991b1b;
+            background: #fee2e2;
         }
 
-        .empty {
-            text-align: center;
-            padding: 35px;
-            color: #64748b;
+        @media (max-width: 640px) {
+            .form-grid { grid-template-columns: 1fr; }
+            .panel { padding: 14px; }
         }
     </style>
 </head>
 
 <body>
+<header>OnlineExam · Quản trị viên</header>
 
-<header class="header">
-    <h2>OnlineExam - ADMIN</h2>
-</header>
-
-<main class="container">
-
-    <div class="top-bar">
+<main>
+    <div class="page-heading">
         <h1>Quản lý tài khoản</h1>
-
-        <a class="back-btn"
-           href="<%= contextPath %>/admin">
-            ← Trang chủ ADMIN
-        </a>
+        <a href="<%= escapeHtml(adminUrl) %>">Về trang quản trị</a>
     </div>
 
-    <div class="card">
-<div class="list-header">
-    <h3>
-        Danh sách người dùng
-        (<%= users == null ? 0 : users.size() %>)
-    </h3>
+    <% if (message != null) { %>
+        <p class="message" role="status"><%= escapeHtml(message) %></p>
+    <% } %>
 
-    <button type="button"
-            class="add-btn"
-            onclick="toggleAddForm()">
-        + Thêm người dùng
-    </button>
-</div>
-<div id="addUserForm" class="add-form">
+    <details id="user-form" class="panel" <%= editMode ? "open" : "" %>>
+        <summary><%= editMode ? "Sửa tài khoản #" + editing.getUserId()
+                              : "Thêm tài khoản" %></summary>
 
-    <h3>Thêm tài khoản mới</h3>
+        <form action="<%= escapeHtml(usersUrl) %>" method="post">
+            <input type="hidden" name="token" value="${sessionScope.adminUsersToken}">
+            <input type="hidden" name="action" value="<%= editMode ? "update" : "create" %>">
 
-    <form action="<%= contextPath %>/admin/users"
-          method="post">
+            <% if (editMode) { %>
+                <input type="hidden" name="userId" value="<%= editing.getUserId() %>">
+            <% } %>
 
-        <div class="form-grid">
+            <div class="form-grid">
+                <label>
+                    Tên đăng nhập
+                    <input type="text" name="username" maxlength="50" required
+                           value="<%= escapeHtml(editMode ? editing.getUsername() : "") %>">
+                </label>
 
-            <div>
-                <label>Tên đăng nhập</label>
-                <input type="text"
-                       name="username"
-                       required>
+                <label>
+                    Họ và tên
+                    <input type="text" name="fullName" maxlength="100" required
+                           value="<%= escapeHtml(editMode ? editing.getFullName() : "") %>">
+                </label>
+
+                <label>
+                    Email
+                    <input type="email" name="email" maxlength="100"
+                           value="<%= escapeHtml(editMode ? editing.getEmail() : "") %>">
+                </label>
+
+                <label>
+                    <%= editMode ? "Mật khẩu mới" : "Mật khẩu" %>
+                    <input type="password" name="password" autocomplete="new-password"
+                           <%= editMode ? "" : "required" %>>
+                    <% if (editMode) { %>
+                        <span class="hint">Để trống để giữ mật khẩu hiện tại.</span>
+                    <% } %>
+                </label>
+
+                <% if (editingSelf) { %>
+                    <div>
+                        <strong>Vai trò</strong>
+                        <div class="field-value">
+                            <%= escapeHtml(editing.getRole().getRoleName()) %>
+                        </div>
+                        <input type="hidden" name="role" value="<%= selectedRoleId %>">
+                    </div>
+
+                    <div>
+                        <strong>Trạng thái</strong>
+                        <div class="field-value">
+                            <%= statusLabel(selectedStatus) %>
+                        </div>
+                        <input type="hidden" name="status" value="ACTIVE">
+                    </div>
+                <% } else { %>
+                    <label>
+                        Vai trò
+                        <select name="role" required>
+                            <option value="">Chọn vai trò</option>
+                            <% for (Role role : roles) { %>
+                                <option value="<%= role.getRoleId() %>"
+                                    <%= role.getRoleId() == selectedRoleId ? "selected" : "" %>>
+                                    <%= escapeHtml(role.getRoleName()) %>
+                                </option>
+                            <% } %>
+                        </select>
+                    </label>
+
+                    <% if (editMode) { %>
+                        <label>
+                            Trạng thái
+                            <select name="status" required>
+                                <% for (String status : List.of("ACTIVE", "INACTIVE", "LOCKED")) { %>
+                                    <option value="<%= status %>"
+                                        <%= status.equals(selectedStatus) ? "selected" : "" %>>
+                                        <%= statusLabel(status) %>
+                                    </option>
+                                <% } %>
+                            </select>
+                        </label>
+                    <% } %>
+                <% } %>
             </div>
 
-            <div>
-                <label>Họ và tên</label>
-                <input type="text"
-                       name="fullName"
-                       required>
+            <div class="actions">
+                <button type="submit" class="button button-primary">
+                    <%= editMode ? "Lưu thay đổi" : "Tạo tài khoản" %>
+                </button>
+                <% if (editMode) { %>
+                    <a href="<%= escapeHtml(usersUrl) %>">Hủy sửa</a>
+                <% } %>
             </div>
+        </form>
+    </details>
 
-            <div>
-                <label>Email</label>
-                <input type="email"
-                       name="email"
-                       required>
-            </div>
-
-            <div>
-                <label>Mật khẩu</label>
-                <input type="password"
-                       name="password"
-                       autocomplete="new-password"
-                       required>
-            </div>
-
-            <div>
-                <label>Vai trò</label>
-                <select name="role" required>
-                    <option value="">-- Chọn vai trò --</option>
-                    <option value="1">ADMIN</option>
-                    <option value="2">TEACHER</option>
-                    <option value="3">STUDENT</option>
-                </select>
-            </div>
-
+    <section class="panel" aria-labelledby="user-list-heading">
+        <div class="list-heading">
+            <h2 id="user-list-heading">Danh sách tài khoản</h2>
+            <span><%= users.size() %> tài khoản</span>
         </div>
 
-        <button type="submit" class="add-btn">
-            Lưu người dùng
-        </button>
-
-    </form>
-
-</div>
         <div class="table-wrapper">
             <table>
                 <thead>
                     <tr>
-                        <th>ID</th>
-                        <th>Tên đăng nhập</th>
-                        <th>Họ và tên</th>
-                        <th>Email</th>
-                        <th>Trạng thái</th>
-                        <th>Ngày tạo</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Tên đăng nhập</th>
+                        <th scope="col">Họ và tên</th>
+                        <th scope="col">Email</th>
+                        <th scope="col">Vai trò</th>
+                        <th scope="col">Trạng thái</th>
+                        <th scope="col">Ngày tạo</th>
+                        <th scope="col">Thao tác</th>
                     </tr>
                 </thead>
 
                 <tbody>
-
-                <% if (users != null && !users.isEmpty()) { %>
-
-                    <% for (User user : users) { %>
+                    <% if (users.isEmpty()) { %>
                         <tr>
-                            <td>
-                                <%= user.getUserId() %>
-                            </td>
-
-                            <td>
-                                <%= escapeHtml(user.getUsername()) %>
-                            </td>
-
-                            <td>
-                                <%= escapeHtml(user.getFullName()) %>
-                            </td>
-
-                            <td>
-                                <%= escapeHtml(user.getEmail()) %>
-                            </td>
-
-                            <td>
-                                <%
-                                    String status = user.getStatus();
-                                    boolean active =
-                                        "ACTIVE".equalsIgnoreCase(status);
-                                %>
-
-                                <span class="status <%= active ? "active" : "inactive" %>">
-                                    <%= escapeHtml(status) %>
-                                </span>
-                            </td>
-
-                            <td>
-                                <%= user.getCreatedAt() == null
-                                        ? ""
-                                        : user.getCreatedAt() %>
-                            </td>
+                            <td colspan="8">Chưa có tài khoản nào.</td>
                         </tr>
                     <% } %>
 
-                <% } else { %>
+                    <% for (User user : users) {
+                        String status = user.getStatus();
+                        String statusClass = "ACTIVE".equals(status) ? "status-active"
+                                : "LOCKED".equals(status) ? "status-locked" : "";
+                        boolean ownAccount = user.getUserId() == currentAdminId;
+                    %>
+                        <tr>
+                            <td><%= user.getUserId() %></td>
+                            <td><%= escapeHtml(user.getUsername()) %></td>
+                            <td><%= escapeHtml(user.getFullName()) %></td>
+                            <td><%= escapeHtml(user.getEmail()) %></td>
+                            <td>
+                                <%= user.getRole() == null
+                                        ? "Chưa gán vai trò"
+                                        : escapeHtml(user.getRole().getRoleName()) %>
+                            </td>
+                            <td>
+                                <span class="status <%= statusClass %>">
+                                    <%= statusLabel(status) %>
+                                </span>
+                            </td>
+                            <td>
+                                <%= user.getCreatedAt() == null
+                                        ? ""
+                                        : user.getCreatedAt().format(
+                                            java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+                                        ) %>
+                            </td>
+                            <td class="table-actions">
+                                <div class="actions">
+                                    <a href="<%= escapeHtml(usersUrl) %>?editId=<%= user.getUserId() %>#user-form">
+                                        Sửa
+                                    </a>
 
-                    <tr>
-                        <td colspan="6" class="empty">
-                            Chưa có tài khoản nào.
-                        </td>
-                    </tr>
-
-                <% } %>
-
+                                    <% if (!ownAccount) { %>
+                                        <form action="<%= escapeHtml(usersUrl) %>" method="post"
+                                              onsubmit="return confirm('Bạn có chắc muốn xóa tài khoản này?');">
+                                            <input type="hidden" name="token"
+                                                   value="${sessionScope.adminUsersToken}">
+                                            <input type="hidden" name="action" value="delete">
+                                            <input type="hidden" name="userId" value="<%= user.getUserId() %>">
+                                            <button type="submit" class="button button-delete">Xóa</button>
+                                        </form>
+                                    <% } %>
+                                </div>
+                            </td>
+                        </tr>
+                    <% } %>
                 </tbody>
             </table>
         </div>
-
-    </div>
-
+    </section>
 </main>
-<script>
-function toggleAddForm() {
-    const form = document.getElementById("addUserForm");
-
-    form.style.display =
-        form.style.display === "block" ? "none" : "block";
-}
-</script>
 </body>
 </html>

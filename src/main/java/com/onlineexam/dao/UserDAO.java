@@ -30,6 +30,8 @@ public class UserDAO {
                 JOIN user_roles ur ON u.user_id = ur.user_id
                 JOIN roles r ON ur.role_id = r.role_id
                 WHERE u.username = ?
+                ORDER BY r.role_id
+                LIMIT 1
                 """;
 
         try (Connection conn = DBConnection.getConnection();
@@ -287,6 +289,195 @@ public class UserDAO {
         }
 
         return user;
+    }
+
+    private static final String MANAGED_USERS_SQL = """
+        SELECT u.user_id, u.username, u.full_name, u.email, u.status,
+            u.created_at, NULL AS password_hash, r.role_id, r.role_name
+        FROM users u
+        LEFT JOIN roles r ON r.role_id = (
+            SELECT MIN(ur.role_id)
+            FROM user_roles ur
+            WHERE ur.user_id = u.user_id
+        )
+        """;
+
+    public List<User> findManagedUsers() throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return readManagedUsers(conn, null);
+        }
+    }
+
+    public Optional<User> findManagedUser(int userId) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return readManagedUsers(conn, userId).stream().findFirst();
+        }
+    }
+
+    private List<User> readManagedUsers(Connection conn, Integer userId)
+            throws SQLException {
+        String sql = MANAGED_USERS_SQL
+                + (userId == null ? " ORDER BY u.user_id" : " WHERE u.user_id = ?");
+
+        List<User> users = new ArrayList<>();
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (userId != null) {
+                ps.setInt(1, userId);
+            }
+
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    User user = mapUser(rs);
+                    int roleId = rs.getInt("role_id");
+
+                    if (!rs.wasNull()) {
+                        Role role = new Role();
+                        role.setRoleId(roleId);
+                        role.setRoleName(rs.getString("role_name"));
+                        user.setRole(role);
+                    }
+
+                    users.add(user);
+                }
+            }
+        }
+
+        return users;
+    }
+
+    public List<Role> findRoles() throws SQLException {
+        String sql = "SELECT role_id, role_name FROM roles ORDER BY role_id";
+        List<Role> roles = new ArrayList<>();
+
+        try (Connection conn = DBConnection.getConnection();
+            PreparedStatement ps = conn.prepareStatement(sql);
+            ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Role role = new Role();
+                role.setRoleId(rs.getInt("role_id"));
+                role.setRoleName(rs.getString("role_name"));
+                roles.add(role);
+            }
+        }
+
+        return roles;
+    }
+
+    public boolean updateManagedUser(
+            int actorId, User changes, int roleId
+    ) throws SQLException {
+        return changeManagedUser(actorId, changes.getUserId(), changes, roleId);
+    }
+
+    public boolean deleteManagedUser(int actorId, int targetId)
+            throws SQLException {
+        return changeManagedUser(actorId, targetId, null, 0);
+    }
+
+    private boolean changeManagedUser(
+            int actorId, int targetId, User changes, int roleId
+    ) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+
+            try {
+                // Tuần tự hóa đổi quyền và xóa để hai Admin không vô hiệu hóa lẫn nhau.
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT role_id FROM roles WHERE role_name = 'ADMIN' FOR UPDATE");
+                    ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        throw new SQLException("Thiếu vai trò ADMIN.");
+                    }
+                }
+
+                User actor = readManagedUsers(conn, actorId).stream()
+                        .findFirst().orElse(null);
+
+                if (actor == null || actor.getRole() == null
+                        || !"ACTIVE".equals(actor.getStatus())
+                        || !"ADMIN".equals(actor.getRole().getRoleName())) {
+                    throw new IllegalArgumentException(
+                            "Tài khoản hiện tại không còn quyền quản trị."
+                    );
+                }
+
+                User target = readManagedUsers(conn, targetId).stream()
+                        .findFirst().orElse(null);
+
+                if (target == null) {
+                    conn.rollback();
+                    return false;
+                }
+
+                if (actorId == targetId && (changes == null
+                        || roleId != actor.getRole().getRoleId()
+                        || !"ACTIVE".equals(changes.getStatus()))) {
+                    throw new IllegalArgumentException(
+                            "Bạn không thể tự xóa, khóa hoặc đổi vai trò của mình."
+                    );
+                }
+
+                if (changes == null) {
+                    removeUserRoles(conn, targetId);
+
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "DELETE FROM users WHERE user_id = ?")) {
+                        ps.setInt(1, targetId);
+                        if (ps.executeUpdate() != 1) {
+                            throw new SQLException("Không thể xóa tài khoản.");
+                        }
+                    }
+                } else {
+                    String sql = """
+                        UPDATE users
+                        SET username = ?, full_name = ?, email = ?, status = ?,
+                            password_hash = COALESCE(?, password_hash)
+                        WHERE user_id = ?
+                        """;
+
+                    try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                        ps.setString(1, changes.getUsername());
+                        ps.setString(2, changes.getFullName());
+                        ps.setString(3, changes.getEmail());
+                        ps.setString(4, changes.getStatus());
+                        ps.setString(5, changes.getPasswordHash());
+                        ps.setInt(6, targetId);
+                        ps.executeUpdate();
+                    }
+
+                    if (target.getRole() == null
+                            || target.getRole().getRoleId() != roleId) {
+                        removeUserRoles(conn, targetId);
+
+                        try (PreparedStatement ps = conn.prepareStatement(
+                                "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)")) {
+                            ps.setInt(1, targetId);
+                            ps.setInt(2, roleId);
+                            ps.executeUpdate();
+                        }
+                    }
+                }
+
+                conn.commit();
+                return true;
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw e;
+            }
+        }
+    }
+
+    private void removeUserRoles(Connection conn, int userId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "DELETE FROM user_roles WHERE user_id = ?")) {
+            ps.setInt(1, userId);
+            ps.executeUpdate();
+        }
     }
 
 }
