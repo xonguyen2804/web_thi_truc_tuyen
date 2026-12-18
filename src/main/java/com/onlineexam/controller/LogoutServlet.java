@@ -3,17 +3,20 @@ package com.onlineexam.controller;
 
 import java.io.IOException;
 
-import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-@WebServlet("/auth/logout")
-public class LogoutServlet extends HttpServlet {
+@Controller
+@RequestMapping("/auth/logout")
+public class LogoutServlet{
 
-    @Override
-    protected void doPost(
+    @PostMapping
+    public void doPost(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {

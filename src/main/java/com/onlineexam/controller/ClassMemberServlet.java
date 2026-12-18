@@ -1,6 +1,15 @@
 
 package com.onlineexam.controller;
 
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.List;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
 import com.onlineexam.dao.ClassDAO;
 import com.onlineexam.dao.ClassMembershipDAO;
 import com.onlineexam.dao.ClassMembershipDAO.MemberDTO;
@@ -8,15 +17,13 @@ import com.onlineexam.model.SchoolClass;
 import com.onlineexam.model.User;
 
 import jakarta.servlet.ServletException;
-import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.*;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
-import java.io.IOException;
-import java.sql.SQLException;
-import java.util.List;
-
-@WebServlet("/teacher/class-members")
-public class ClassMemberServlet extends HttpServlet {
+@Controller
+@RequestMapping("/teacher/class-members")
+public class ClassMemberServlet{
 
     private final ClassDAO classDAO = new ClassDAO();
     private final ClassMembershipDAO memberDAO = new ClassMembershipDAO();
@@ -91,8 +98,8 @@ public class ClassMemberServlet extends HttpServlet {
     }
 
     // GET: Xem danh sách thành viên
-    @Override
-    protected void doGet(HttpServletRequest request,
+    @GetMapping
+    public void doGet(HttpServletRequest request,
                          HttpServletResponse response)
             throws ServletException, IOException {
 
@@ -140,8 +147,8 @@ public class ClassMemberServlet extends HttpServlet {
     }
 
     // POST: Thêm học sinh vào lớp
-    @Override
-    protected void doPost(HttpServletRequest request,
+    @PostMapping
+    public void doPost(HttpServletRequest request,
                           HttpServletResponse response)
             throws ServletException, IOException {
 

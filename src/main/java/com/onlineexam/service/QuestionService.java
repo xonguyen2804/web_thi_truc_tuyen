@@ -1,84 +1,15 @@
-// package com.onlineexam.service;
-
-// import com.onlineexam.dao.ExamDAO;
-// import com.onlineexam.dao.QuestionDAO;
-// import com.onlineexam.model.Exam;
-// import com.onlineexam.model.Option;
-// import com.onlineexam.model.Question;
-
-// import java.sql.SQLException;
-// import java.util.List;
-// import java.util.Map;
-
-// /**
-//  * Service xử lý nghiệp vụ cho Ngân hàng câu hỏi.
-//  */
-// public class QuestionService {
-
-//     private final QuestionDAO questionDAO;
-//     private final ExamDAO examDAO;
-
-//     public QuestionService() {
-//         this.questionDAO = new QuestionDAO();
-//         this.examDAO = new ExamDAO();
-//     }
-
-//     public QuestionService(QuestionDAO questionDAO, ExamDAO examDAO) {
-//         this.questionDAO = questionDAO;
-//         this.examDAO = examDAO;
-//     }
-
-//     public List<Question> getFilteredQuestions(String keyword, String type, Integer examId) throws SQLException {
-//         return questionDAO.findFiltered(keyword, type, examId);
-//     }
-
-//     public Question getQuestionById(int questionId) throws SQLException {
-//         return questionDAO.findById(questionId);
-//     }
-
-//     public int createQuestion(Question question, List<Option> options, String shortAnswer) throws SQLException {
-//         return questionDAO.insert(question, options, shortAnswer);
-//     }
-
-//     public boolean updateQuestion(Question question, List<Option> options, String shortAnswer) throws SQLException {
-//         return questionDAO.update(question, options, shortAnswer);
-//     }
-
-//     public boolean deleteQuestion(int questionId) throws SQLException {
-//         return questionDAO.delete(questionId);
-//     }
-
-//     public Map<String, Integer> getStatistics() throws SQLException {
-//         return questionDAO.getStatistics();
-//     }
-
-//     public List<Exam> getAllExams() throws SQLException {
-//         return examDAO.findAll();
-//     }
-
-//     public int createExamFromQuestions(Exam exam, List<Integer> questionIds) throws SQLException {
-//         return questionDAO.createExamFromQuestions(exam, questionIds);
-//     }
-
-//     public int addQuestionsToExam(int examId, List<Integer> questionIds) throws SQLException {
-//         return questionDAO.addQuestionsToExam(examId, questionIds);
-//     }
-// }
-
-
 package com.onlineexam.service;
-
-import com.onlineexam.dao.QuestionDAO;
-import com.onlineexam.model.Question;
-import com.onlineexam.model.Option;
-import com.onlineexam.model.Exam;
 
 import java.math.BigDecimal;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+import com.onlineexam.dao.QuestionDAO;
+import com.onlineexam.model.Exam;
+import com.onlineexam.model.Option;
+import com.onlineexam.model.Question;
 
 public class QuestionService {
 

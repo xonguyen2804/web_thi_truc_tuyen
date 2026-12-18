@@ -1,14 +1,18 @@
 
 package com.onlineexam.dao;
 
-import com.onlineexam.service.ExtractedDocument;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.util.List;
 
 import com.onlineexam.model.Exam;
+import com.onlineexam.service.ExtractedDocument;
 import com.onlineexam.service.ParsedQuestion;
 import com.onlineexam.util.DBConnection;
-
-import java.sql.*;
-import java.util.List;
 
 public class ExamDAO {
 

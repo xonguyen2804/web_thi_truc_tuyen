@@ -1,12 +1,13 @@
 package com.onlineexam.service;
 
-import com.onlineexam.dao.UserDAO;
-import com.onlineexam.model.User;
-import org.mindrot.jbcrypt.BCrypt;
-
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.Set;
+
+import org.mindrot.jbcrypt.BCrypt;
+
+import com.onlineexam.dao.UserDAO;
+import com.onlineexam.model.User;
 
 public class UserService {
 

@@ -1,27 +1,32 @@
 package com.onlineexam.controller;
 
-import com.onlineexam.dao.UserDAO;
-import com.onlineexam.model.User;
-import com.onlineexam.service.UserService;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
-
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.UUID;
 
-@WebServlet("/admin/users")
-public class UserServlet extends HttpServlet {
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+import com.onlineexam.dao.UserDAO;
+import com.onlineexam.model.User;
+import com.onlineexam.service.UserService;
+
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+
+@Controller
+@RequestMapping("/admin/users")
+public class UserServlet{
 
     private final UserDAO userDAO = new UserDAO();
     private final UserService userService = new UserService();
 
-    @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+    @GetMapping
+    public void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         HttpSession session = requireAdmin(request, response);
         if (session == null) {
@@ -62,8 +67,8 @@ public class UserServlet extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+    @PostMapping
+    public void doPost(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         request.setCharacterEncoding("UTF-8");
         HttpSession session = requireAdmin(request, response);
@@ -128,7 +133,7 @@ public class UserServlet extends HttpServlet {
                 case 1451 -> "Tài khoản còn dữ liệu liên quan. Hãy chuyển sang Ngừng hoạt động.";
                 case 1452 -> "Dữ liệu tham chiếu đã thay đổi. Hãy tải lại trang.";
                 default -> {
-                    log("Lỗi khi quản lý tài khoản.", e);
+                    request.getServletContext().log("Lỗi khi quản lý tài khoản.", e);
                     yield "Thao tác không thành công. Hãy kiểm tra lại danh sách.";
                 }
             };

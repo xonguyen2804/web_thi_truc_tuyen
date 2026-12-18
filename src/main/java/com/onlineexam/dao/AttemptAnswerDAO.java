@@ -1,12 +1,17 @@
 package com.onlineexam.dao;
 
-import com.onlineexam.model.AttemptAnswer;
-import com.onlineexam.util.DBConnection;
-
 import java.math.BigDecimal;
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
+
+import com.onlineexam.model.AttemptAnswer;
+import com.onlineexam.util.DBConnection;
 
 /**
  * Tầng truy xuất dữ liệu cho bảng Attempt_Answers và Attempt_Answer_Options.

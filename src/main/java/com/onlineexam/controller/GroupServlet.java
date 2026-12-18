@@ -1,6 +1,17 @@
 
 package com.onlineexam.controller;
 
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
 import com.onlineexam.dao.ClassDAO;
 import com.onlineexam.dao.GroupMembershipDAO;
 import com.onlineexam.dao.GroupMembershipDAO.GroupMemberDTO;
@@ -10,17 +21,13 @@ import com.onlineexam.model.User;
 import com.onlineexam.service.GroupService;
 
 import jakarta.servlet.ServletException;
-import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.*;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
-import java.io.IOException;
-import java.sql.SQLException;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
-@WebServlet("/teacher/groups")
-public class GroupServlet extends HttpServlet {
+@Controller
+@RequestMapping("/teacher/groups")
+public class GroupServlet{
 
     private final GroupService groupService = new GroupService();
     private final ClassDAO classDAO = new ClassDAO();
@@ -110,8 +117,8 @@ public class GroupServlet extends HttpServlet {
     }
 
     // GET: Hiển thị danh sách nhóm và thành viên
-    @Override
-    protected void doGet(HttpServletRequest request,
+    @GetMapping
+    public void doGet(HttpServletRequest request,
                          HttpServletResponse response)
             throws ServletException, IOException {
 
@@ -169,8 +176,8 @@ public class GroupServlet extends HttpServlet {
     }
 
     // POST: Tạo, sửa, xóa nhóm và quản lý thành viên
-    @Override
-    protected void doPost(HttpServletRequest request,
+    @PostMapping
+    public void doPost(HttpServletRequest request,
                           HttpServletResponse response)
             throws ServletException, IOException {
 

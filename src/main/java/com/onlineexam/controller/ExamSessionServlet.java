@@ -1,5 +1,16 @@
 package com.onlineexam.controller;
 
+import java.io.IOException;
+import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
 import com.onlineexam.dao.ClassDAO;
 import com.onlineexam.dao.ExamDAO;
 import com.onlineexam.dao.ExamSessionDAO;
@@ -9,29 +20,23 @@ import com.onlineexam.model.ExamSession;
 import com.onlineexam.model.Group;
 import com.onlineexam.model.SchoolClass;
 import com.onlineexam.model.User;
+
 import jakarta.servlet.ServletException;
-import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import java.io.IOException;
-import java.sql.SQLException;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.List;
-
-@WebServlet("/teacher/exam-sessions")
-public class ExamSessionServlet extends HttpServlet {
+@Controller
+@RequestMapping("/teacher/exam-sessions")
+public class ExamSessionServlet{
 
     private final ExamSessionDAO sessionDAO = new ExamSessionDAO();
     private final ExamDAO examDAO = new ExamDAO();
     private final ClassDAO classDAO = new ClassDAO();
     private final GroupDAO groupDAO = new GroupDAO();
 
-    @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+    @GetMapping
+    public void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         // 1. Kiểm tra đăng nhập
         HttpSession session = request.getSession(false);
@@ -73,8 +78,8 @@ public class ExamSessionServlet extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+    @PostMapping
+    public void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
         String action = request.getParameter("action");

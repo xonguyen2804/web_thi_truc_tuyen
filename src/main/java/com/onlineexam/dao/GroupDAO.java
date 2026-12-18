@@ -1,11 +1,15 @@
 package com.onlineexam.dao;
 
-import com.onlineexam.model.Group;
-import com.onlineexam.util.DBConnection;
-
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+
+import com.onlineexam.model.Group;
+import com.onlineexam.util.DBConnection;
 
 public class GroupDAO {
     public int create(Group group) throws SQLException {

@@ -1,7 +1,11 @@
 package com.onlineexam.filter;
 
+import java.io.IOException;
+import java.sql.SQLException;
+
 import com.onlineexam.dao.UserDAO;
 import com.onlineexam.model.User;
+
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -11,9 +15,6 @@ import jakarta.servlet.annotation.WebFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-
-import java.io.IOException;
-import java.sql.SQLException;
 
 @WebFilter(urlPatterns = {
         "/admin", "/admin/*",

@@ -1,26 +1,29 @@
 package com.onlineexam.controller;
 
+import java.io.IOException;
+import java.sql.SQLException;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
 import com.onlineexam.dao.ResultDAO;
 import com.onlineexam.dao.ResultDAO.AttemptResultDetailDTO;
 import com.onlineexam.model.User;
 
 import jakarta.servlet.ServletException;
-import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import java.io.IOException;
-import java.sql.SQLException;
-
-@WebServlet({"/student/results", "/results"})
-public class ResultServlet extends HttpServlet {
+@Controller
+@RequestMapping({"/student/results", "/results"})
+public class ResultServlet{
 
     private final ResultDAO resultDAO = new ResultDAO();
 
-    @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+    @GetMapping
+    public void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
         response.setHeader("Cache-Control", "no-store");
@@ -96,7 +99,7 @@ public class ResultServlet extends HttpServlet {
                     .forward(request, response);
 
         } catch (SQLException e) {
-            getServletContext().log("Lỗi đọc kết quả của lượt thi " + attemptId, e);
+            request.getServletContext().log("Lỗi đọc kết quả của lượt thi " + attemptId, e);
             response.sendError(
                     HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Không thể tải kết quả lúc này. Vui lòng thử lại sau."

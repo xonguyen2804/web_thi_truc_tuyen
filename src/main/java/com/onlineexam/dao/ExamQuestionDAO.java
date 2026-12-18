@@ -1,14 +1,18 @@
 package com.onlineexam.dao;
 
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
+
 import com.onlineexam.model.ExamQuestion;
 import com.onlineexam.model.Option;
 import com.onlineexam.model.Question;
 import com.onlineexam.util.DBConnection;
-
-import java.math.BigDecimal;
-import java.sql.*;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Tầng truy xuất dữ liệu cho bảng exam_questions (liên kết đề thi và câu hỏi).

@@ -1,28 +1,33 @@
 package com.onlineexam.controller;
 
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.List;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.servlet.HandlerMapping;
+
 import com.onlineexam.dao.AttemptDAO;
 import com.onlineexam.model.User;
 import com.onlineexam.service.GradingService;
 
 import jakarta.servlet.ServletException;
-import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import java.io.IOException;
-import java.sql.SQLException;
-import java.util.List;
-
-@WebServlet({
-    "/student/exams",
-    "/student/check-pass",
-    "/student/take-exam",
-    "/student/start-exam",
-    "/student/submit-exam"
+@Controller
+@RequestMapping({
+        "/student/exams",
+        "/student/check-pass",
+        "/student/take-exam",
+        "/student/start-exam",
+        "/student/submit-exam"
 })
-public class AttemptServlet extends HttpServlet {
+public class AttemptServlet{
 
     private final AttemptDAO attemptDAO = new AttemptDAO();
     private final GradingService gradingService = new GradingService();
@@ -31,8 +36,8 @@ public class AttemptServlet extends HttpServlet {
     // GET
     // =========================================================
 
-    @Override
-    protected void doGet(
+    @GetMapping
+    public void doGet(
             HttpServletRequest request,
             HttpServletResponse response
     ) throws ServletException, IOException {
@@ -54,7 +59,9 @@ public class AttemptServlet extends HttpServlet {
             return;
         }
 
-        String path = request.getServletPath();
+        String path = (String) request.getAttribute(
+                HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE
+        );
 
         if ("/student/take-exam".equals(path)) {
             handleTakeExamPage(request, response, user);
@@ -67,8 +74,8 @@ public class AttemptServlet extends HttpServlet {
     // POST
     // =========================================================
 
-    @Override
-    protected void doPost(
+    @PostMapping
+    public void doPost(
             HttpServletRequest request,
             HttpServletResponse response
     ) throws ServletException, IOException {
@@ -87,7 +94,9 @@ public class AttemptServlet extends HttpServlet {
             return;
         }
 
-        String path = request.getServletPath();
+        String path = (String) request.getAttribute(
+                HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE
+        );
 
         if ("/student/check-pass".equals(path)) {
             handleVerifyPassAndStart(request, response, user);
@@ -294,7 +303,7 @@ public class AttemptServlet extends HttpServlet {
                 );
             }
         } catch (SQLException e) {
-            getServletContext().log("Không thể bắt đầu lượt thi.", e);
+            request.getServletContext().log("Không thể bắt đầu lượt thi.", e);
             response.sendError(
                     HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Không thể bắt đầu bài thi."
@@ -333,7 +342,7 @@ public class AttemptServlet extends HttpServlet {
             try {
                 gradingService.gradeAttempt(attemptId);
             } catch (IllegalStateException gradingError) {
-                getServletContext().log(
+                request.getServletContext().log(
                         "Đã nhận bài nhưng chưa xác nhận được kết quả chấm. attemptId="
                                 + attemptId,
                         gradingError

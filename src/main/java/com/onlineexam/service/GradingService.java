@@ -1,12 +1,13 @@
 package com.onlineexam.service;
 
-import com.onlineexam.dao.AttemptDAO;
-import com.onlineexam.model.Attempt;
-import com.onlineexam.util.DBConnection;
-
 import java.math.BigDecimal;
-import java.sql.*;
-import java.util.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+import com.onlineexam.dao.AttemptDAO;
+import com.onlineexam.util.DBConnection;
 
 public class GradingService {
 

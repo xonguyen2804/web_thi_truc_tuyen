@@ -1,6 +1,5 @@
 package com.onlineexam.dao;
 
-import com.onlineexam.util.DBConnection;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -9,6 +8,8 @@ import java.sql.SQLException;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+
+import com.onlineexam.util.DBConnection;
 
 public class ResultDAO {
 
