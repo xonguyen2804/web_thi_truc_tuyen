@@ -1,6 +1,19 @@
 
 package com.onlineexam.controller;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
 import com.onlineexam.dao.ExamDAO;
 import com.onlineexam.model.Exam;
 import com.onlineexam.model.User;
@@ -10,35 +23,19 @@ import com.onlineexam.service.ParsedQuestion;
 import com.onlineexam.service.QuestionParser;
 
 import jakarta.servlet.ServletException;
-import jakarta.servlet.annotation.MultipartConfig;
-import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.Part;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-
-@WebServlet({"/teacher/exams", "/exams"})
-@MultipartConfig(
-        maxFileSize = 5 * 1024 * 1024,
-        maxRequestSize = 6 * 1024 * 1024
-)
-public class ExamServlet extends HttpServlet {
+@Controller
+@RequestMapping({"/teacher/exams", "/exams"})
+public class ExamServlet{
 
     private final ExamDAO examDAO = new ExamDAO();
 
-    @Override
-    protected void doGet(
+    @GetMapping
+    public void doGet(
             HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
@@ -97,8 +94,8 @@ public class ExamServlet extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doPost(
+    @PostMapping
+    public void doPost(
             HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {

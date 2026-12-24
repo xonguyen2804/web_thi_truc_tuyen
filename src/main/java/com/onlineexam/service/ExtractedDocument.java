@@ -1,6 +1,6 @@
-
 package com.onlineexam.service;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -42,7 +42,10 @@ public class ExtractedDocument {
         }
     }
 
-    public static class ImageData {
+    public static class ImageData implements Serializable {
+
+        private static final long serialVersionUID = 1L;
+
         private final String fileName;
         private final String contentType;
         private final byte[] data;

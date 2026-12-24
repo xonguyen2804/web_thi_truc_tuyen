@@ -1,131 +1,109 @@
 package com.onlineexam.controller;
 
-import com.onlineexam.model.User;
+import java.io.IOException;
+import java.sql.SQLException;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
 import com.onlineexam.model.Role;
+import com.onlineexam.model.User;
 import com.onlineexam.service.AuthService;
 
-import jakarta.servlet.ServletException;
-import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import java.io.IOException;
-import java.io.Serializable;
-import java.sql.SQLException;
+@Controller
+@RequestMapping("/auth/login")
+public class AuthServlet {
 
-@WebServlet("/auth/login")
-public class AuthServlet extends HttpServlet {
+    private static final Logger LOGGER = LoggerFactory.getLogger(AuthServlet.class);
+    private static final String LOGIN_VIEW = "auth/login";
 
-    private final AuthService authService = new AuthService();
+    private final AuthService authService;
 
-    // GET: Hiển thị trang đăng nhập
-    @Override
-    protected void doGet(
-            HttpServletRequest request,
-            HttpServletResponse response)
-
-            throws ServletException, IOException {
-
-        request.getRequestDispatcher(
-                "/WEB-INF/views/auth/login.jsp").forward(request, response);
+    public AuthServlet(AuthService authService) {
+        this.authService = authService;
     }
 
-    // POST: Xử lý đăng nhập
-    @Override
-    protected void doPost(
+    @GetMapping
+    public String showLogin() {
+        return LOGIN_VIEW;
+    }
+
+    @PostMapping
+    public String login(
             HttpServletRequest request,
-            HttpServletResponse response)
-            throws ServletException, IOException {
-
+            HttpServletResponse response,
+            Model model
+    ) throws IOException {
         request.setCharacterEncoding("UTF-8");
-        System.out.println("test1");
-        String username = request.getParameter("username");
-        String password = request.getParameter("password");
 
+        User user;
         try {
-            // Bước 1: Xác thực tài khoản
-            User user = authService.login(username, password);
-
-            if (user == null) {
-                request.setAttribute(
-                        "error",
-                        "Tên đăng nhập hoặc mật khẩu không đúng");
-
-                request.getRequestDispatcher(
-                        "/WEB-INF/views/auth/login.jsp").forward(request, response);
-
-                return;
-            }
-
-            // Bước 2: Kiểm tra quyền
-            Role role = user.getRole();
-
-            if (role == null || role.getRoleName() == null) {
-                response.sendError(
-                        HttpServletResponse.SC_FORBIDDEN,
-                        "Tài khoản chưa được phân quyền");
-                return;
-            }
-
-            String roleName = role.getRoleName();
-
-            // Bước 3: Xác định trang tương ứng
-            String destination;
-
-            switch (roleName) {
-                case "ADMIN":
-                    destination = "/admin";
-                    break;
-
-                case "TEACHER":
-                    destination = "/teacher/dashboard";
-                    break;
-
-                case "STUDENT":
-                    destination = "/student/dashboard";
-                    break;
-
-                default:
-                    response.sendError(
-                            HttpServletResponse.SC_FORBIDDEN,
-                            "Quyền truy cập không hợp lệ");
-                    return;
-            }
-
-            // Bước 4: Tạo Session
-            HttpSession session = request.getSession(false);
-
-            if (session != null) {
-                session.invalidate();
-            }
-
-            session = request.getSession(true);
-
-            session.setAttribute("user", user);
-
-            session.setAttribute("userId", user.getUserId());
-            session.setAttribute("userName", user.getUsername());
-            session.setAttribute("role", roleName);
-            session.setAttribute("fullName", user.getFullName());
-            // Hết hạn sau 30 phút không hoạt động
-            session.setMaxInactiveInterval(30 * 60);
-
-            // Bước 5: Chuyển trang
-
-            response.sendRedirect(
-                    request.getContextPath() + destination);
-
-        } catch (Exception e) {
-            System.err.println("===== LOI KHI DANG NHAP =====");
-            e.printStackTrace();
-
-            // in ra loi cu the
+            user = authService.login(
+                    request.getParameter("username"),
+                    request.getParameter("password")
+            );
+        } catch (SQLException e) {
+            LOGGER.error("Không thể truy cập cơ sở dữ liệu khi đăng nhập.", e);
             response.sendError(
                     HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Chi tiết lỗi: " + e.getClass().getName() + " - " + e.getMessage());
+                    "Không thể đăng nhập lúc này. Vui lòng thử lại sau."
+            );
+            return null;
         }
-    }
 
+        if (user == null) {
+            model.addAttribute("error", "Tên đăng nhập hoặc mật khẩu không đúng");
+            return LOGIN_VIEW;
+        }
+
+        Role role = user.getRole();
+        if (role == null || role.getRoleName() == null) {
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Tài khoản chưa được phân quyền"
+            );
+            return null;
+        }
+
+        String roleName = role.getRoleName();
+        String destination = switch (roleName) {
+            case "ADMIN" -> "/admin";
+            case "TEACHER" -> "/teacher/dashboard";
+            case "STUDENT" -> "/student/dashboard";
+            default -> null;
+        };
+
+        if (destination == null) {
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Quyền truy cập không hợp lệ"
+            );
+            return null;
+        }
+
+        HttpSession previousSession = request.getSession(false);
+        if (previousSession != null) {
+            previousSession.invalidate();
+        }
+
+        HttpSession session = request.getSession(true);
+        session.setAttribute("user", user);
+        session.setAttribute("userId", user.getUserId());
+        session.setAttribute("userName", user.getUsername());
+        session.setAttribute("role", roleName);
+        session.setAttribute("fullName", user.getFullName());
+        session.setMaxInactiveInterval(30 * 60);
+
+        response.sendRedirect(request.getContextPath() + destination);
+        return null;
+    }
 }

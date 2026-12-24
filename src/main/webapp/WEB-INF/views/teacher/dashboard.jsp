@@ -34,8 +34,6 @@
     <title>Tổng Quan Giáo Viên | Hệ Thống Thi Thử Online</title>
     <link rel="stylesheet"
       href="${pageContext.request.contextPath}/assets/css/teacher.css?v=10">
-    <link rel="stylesheet"
-      href="${pageContext.request.contextPath}/assets/css/teacher-dashboard.css?v=10">
 </head>
 <body>
 <div class="teacher-layout">

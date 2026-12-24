@@ -1,22 +1,24 @@
 package com.onlineexam.controller;
 
+import java.io.IOException;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
 import com.onlineexam.service.SystemMonitor;
 
-import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import java.io.IOException;
-import java.util.Locale;
-
-@WebServlet("/api/metrics")
-public class MetricsServlet extends HttpServlet {
+@Controller
+@RequestMapping("/api/metrics")
+public class MetricsServlet{
 
     private final SystemMonitor systemMonitor = new SystemMonitor();
 
-    @Override
-    protected void doGet(
+    @GetMapping
+    public void doGet(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {

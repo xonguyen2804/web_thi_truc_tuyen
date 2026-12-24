@@ -1,0 +1,106 @@
+name: onlineexam-demo
+
+x-onlineexam: &onlineexam
+  image: onlineexam-demo/web:local
+  build:
+    context: .
+  environment:
+    TZ: Asia/Bangkok
+    CATALINA_OPTS: "-Duser.timezone=Asia/Bangkok"
+    ONLINEEXAM_DB_URL: "jdbc:mariadb://db:3306/onlineexam"
+    ONLINEEXAM_DB_USER: "onlineexam_app"
+    ONLINEEXAM_DB_PASSWORD: "${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in .env}"
+  depends_on:
+    db:
+      condition: service_healthy
+  healthcheck:
+    test:
+      - CMD
+      - curl
+      - --fail
+      - --silent
+      - --show-error
+      - --output
+      - /dev/null
+      - "http://127.0.0.1:8080/OnlineExam/api/metrics?cmd=METRICS"
+    interval: 5s
+    timeout: 3s
+    retries: 12
+    start_period: 25s
+
+services:
+  db:
+    image: mariadb:10.11
+    command: ["--lower-case-table-names=1"]
+    environment:
+      TZ: Asia/Bangkok
+      MARIADB_DATABASE: onlineexam
+      MARIADB_USER: onlineexam_app
+      MARIADB_PASSWORD: "${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in .env}"
+      MARIADB_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env}"
+    volumes:
+      - db-data:/var/lib/mysql
+      - type: bind
+        source: "${ONLINEEXAM_SQL_FILE:?Set ONLINEEXAM_SQL_FILE in .env}"
+        target: /docker-entrypoint-initdb.d/01-onlineexam.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+  app-a:
+    <<: *onlineexam
+
+  app-b:
+    <<: *onlineexam
+
+  app-c:
+    <<: *onlineexam
+
+  gateway:
+    build:
+      context: "${GATEWAY_SOURCE_DIR:?Set GATEWAY_SOURCE_DIR in .env}"
+    init: true
+    environment:
+      GATEWAY_TLS_KEYSTORE: /run/gateway/gateway.p12
+      GATEWAY_TLS_PASSWORD: "${GATEWAY_TLS_PASSWORD:?Set GATEWAY_TLS_PASSWORD in .env}"
+    depends_on:
+      app-a:
+        condition: service_healthy
+      app-b:
+        condition: service_healthy
+      app-c:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5000:5000"
+      - "127.0.0.1:5005:5005"
+    networks:
+      default:
+        ipv4_address: 172.30.240.10
+    volumes:
+      - type: bind
+        source: ./docker/gateway.properties
+        target: /opt/gateway/config.properties
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${GATEWAY_KEYSTORE_FILE:?Set GATEWAY_KEYSTORE_FILE in .env}"
+        target: /run/gateway/gateway.p12
+        read_only: true
+        bind:
+          create_host_path: false
+
+volumes:
+  db-data:
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.240.0/24
+          ip_range: 172.30.240.128/25

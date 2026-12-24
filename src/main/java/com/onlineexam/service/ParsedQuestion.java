@@ -1,10 +1,12 @@
-
 package com.onlineexam.service;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-public class ParsedQuestion {
+public class ParsedQuestion implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private String questionText;
     private String questionType;
@@ -54,7 +56,9 @@ public class ParsedQuestion {
         }
     }
 
-    public static class Option {
+    public static class Option implements Serializable {
+
+        private static final long serialVersionUID = 1L;
 
         private final String text;
         private final boolean correct;

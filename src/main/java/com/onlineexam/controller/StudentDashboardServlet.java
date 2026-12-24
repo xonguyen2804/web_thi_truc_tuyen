@@ -1,25 +1,29 @@
 package com.onlineexam.controller;
 
+import java.io.IOException;
+import java.sql.SQLException;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
 import com.onlineexam.dao.DashboardDAO;
 import com.onlineexam.dao.DashboardDAO.StudentDashboardDTO;
 import com.onlineexam.model.User;
+
 import jakarta.servlet.ServletException;
-import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import java.io.IOException;
-import java.sql.SQLException;
-
-@WebServlet("/student/dashboard")
-public class StudentDashboardServlet extends HttpServlet {
+@Controller
+@RequestMapping("/student/dashboard")
+public class StudentDashboardServlet{
 
     private final DashboardDAO dashboardDAO = new DashboardDAO();
 
-    @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+    @GetMapping
+    public void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
         HttpSession session = request.getSession(false);

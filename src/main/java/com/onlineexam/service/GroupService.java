@@ -1,12 +1,12 @@
 
 package com.onlineexam.service;
 
+import java.sql.SQLException;
+import java.util.List;
+
 import com.onlineexam.dao.ClassDAO;
 import com.onlineexam.dao.GroupDAO;
 import com.onlineexam.model.Group;
-
-import java.sql.SQLException;
-import java.util.List;
 
 public class GroupService {
     private final GroupDAO groupDAO;
