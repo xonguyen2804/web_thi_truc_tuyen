@@ -77,18 +77,49 @@ Nhập tên đăng nhập và mật khẩu bạn tự chọn. Mở
 [OnlineExam](https://localhost:5000/OnlineExam/), đăng nhập bằng tài khoản đó,
 rồi dùng trang quản trị để tạo tài khoản giáo viên và học sinh.
 
-Kiểm tra ba backend bằng API dashboard:
+Kiểm tra ba backend bằng API dashboard (truyền token đã đặt trong `.env`):
 
 ```powershell
-(Invoke-RestMethod 'http://localhost:5005/api/servers') |
+$headers = @{ Authorization = "Bearer <DASHBOARD_ADMIN_TOKEN>" }
+(Invoke-RestMethod 'http://localhost:5005/api/servers' -Headers $headers) |
     Format-Table name, host, alive, totalRequests
 ```
 
-Có thể mở `server-dashboard.html` trong repo `PBL4_LoadBlancer`.
+Mở trực tiếp giao diện Dashboard tại `http://localhost:5005/` (hoặc qua SSH Tunnel khi chạy trên Azure) và nhập Admin Token vào ô xác thực.
 Sau khi khởi động xong, API cần hiện `app-a:8080`, `app-b:8080`
 và `app-c:8080` với `alive: True`.
 
-## 6. Chạy lại, xem log và dừng cụm
+## 6. Triển khai lên Azure VM cho người dùng Internet
+
+1. **Tạo chứng chỉ HTTPS khớp IP Public / Domain của Azure VM:**
+
+```bash
+keytool -genkeypair -alias gateway -keyalg RSA -keysize 2048 -validity 365 \
+  -storetype PKCS12 -keystore ./private/gateway-local.p12 \
+  -dname "CN=<AZURE_PUBLIC_IP_OR_DOMAIN>" \
+  -ext "SAN=ip:<AZURE_PUBLIC_IP>,dns:localhost,ip:127.0.0.1" -ext "EKU=serverAuth"
+```
+
+2. **Cấu hình `.env` trên Azure VM:** đặt mật khẩu mạnh cho `DB_ROOT_PASSWORD`, `DB_APP_PASSWORD`, `GATEWAY_TLS_PASSWORD`, `DASHBOARD_ADMIN_TOKEN` (và giữ `GATEWAY_PUBLISH_HOST=0.0.0.0` hoặc bỏ trống để mặc định `0.0.0.0`).
+3. **Cấu hình Azure Network Security Group (NSG):**
+   - **Allow Inbound TCP `5000`** (Source: `Any`) để học sinh/giáo viên truy cập `https://<AZURE_PUBLIC_IP>:5000/OnlineExam/`.
+   - **Allow Inbound TCP `22`** (Source: chỉ IP Admin, dùng SSH Key, tắt đăng nhập mật khẩu trên VM).
+   - **KHÔNG mở** các cổng `5005` (Dashboard), `3306` (MariaDB), `8080` (Backend Tomcat) ra Internet.
+4. **Khởi chạy cụm Docker trên Azure VM:**
+
+```bash
+docker compose up -d --build --wait --wait-timeout 240
+```
+
+5. **Truy cập Dashboard an toàn từ máy Admin bằng SSH Tunnel:**
+
+```bash
+ssh -L 5005:127.0.0.1:5005 azureuser@<AZURE_PUBLIC_IP>
+```
+
+Sau khi mở tunnel, truy cập `http://localhost:5005/` trên trình duyệt máy Admin và nhập `DASHBOARD_ADMIN_TOKEN`.
+
+## 7. Chạy lại, xem log và dừng cụm
 
 ```powershell
 docker compose up -d --no-build
