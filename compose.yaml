@@ -69,6 +69,7 @@ services:
     environment:
       GATEWAY_TLS_KEYSTORE: /run/gateway/gateway.p12
       GATEWAY_TLS_PASSWORD: "${GATEWAY_TLS_PASSWORD:?Set GATEWAY_TLS_PASSWORD in .env}"
+      DASHBOARD_ADMIN_TOKEN: "${DASHBOARD_ADMIN_TOKEN:?Set DASHBOARD_ADMIN_TOKEN in .env}"
     depends_on:
       app-a:
         condition: service_healthy
@@ -77,7 +78,7 @@ services:
       app-c:
         condition: service_healthy
     ports:
-      - "127.0.0.1:5000:5000"
+      - "${GATEWAY_PUBLISH_HOST:-0.0.0.0}:5000:5000"
       - "127.0.0.1:5005:5005"
     networks:
       default:
