@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Server port="-1">
+    <Listener className="org.apache.catalina.startup.VersionLoggerListener"/>
+
+    <Service name="Catalina">
+        <Connector port="8080"
+                   protocol="HTTP/1.1"
+                   connectionTimeout="20000"
+                   keepAliveTimeout="20000"/>
+
+        <Engine name="Catalina" defaultHost="localhost">
+            <Host name="localhost" appBase="webapps"
+                  unpackWARs="true" autoDeploy="false">
+
+                <Cluster className="org.apache.catalina.ha.tcp.SimpleTcpCluster"
+                         channelSendOptions="use_ack,sync">
+                    <Manager className="org.apache.catalina.ha.session.DeltaManager"
+                             expireSessionsOnShutdown="false"/>
+                    <Valve className="org.apache.catalina.ha.tcp.ReplicationValve"/>
+                    <ClusterListener className="org.apache.catalina.ha.session.ClusterSessionListener"/>
+                </Cluster>
+
+                <Valve className="org.apache.catalina.valves.RemoteIpValve"
+                        internalProxies="172\.30\.240\.10"
+                        remoteIpHeader="X-Forwarded-For"
+                        protocolHeader="X-Forwarded-Proto"
+                        hostHeader="X-Forwarded-Host"
+                        portHeader="X-Forwarded-Port"/>
+
+                <Valve className="org.apache.catalina.valves.AccessLogValve"
+                       directory="logs"
+                       prefix="access"
+                       suffix=".log"
+                       pattern="%t %a %m %U %s"
+                       requestAttributesEnabled="true"/>
+            </Host>
+        </Engine>
+    </Service>
+</Server>

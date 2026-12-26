@@ -5,3 +5,13 @@ target/
 .env
 *.log
 .DS_Store
+.env.*
+!.env.example
+/private/
+*.p12
+*.pfx
+*.jks
+*.pem
+*.key
+*.sql
+!/docker/init/onlineexam.schema.sql
