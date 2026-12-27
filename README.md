@@ -24,16 +24,13 @@ Docker phải trả về `linux`.
 Chạy từ thư mục cha mà bạn muốn lưu hai repo:
 
 ```powershell
-git clone --branch feature/connection-pool https://github.com/anhdut24tkhdl/PBL4_LoadBlancer.git PBL4_LoadBlancer
-git clone --branch feature/fix https://github.com/xonguyen2804/web_thi_truc_tuyen.git web_thi_truc_tuyen
+git clone --branch main https://github.com/anhdut24tkhdl/PBL4_LoadBlancer.git PBL4_LoadBlancer
+git clone --branch main https://github.com/xonguyen2804/web_thi_truc_tuyen.git web_thi_truc_tuyen
 
 Set-Location .\web_thi_truc_tuyen
 Copy-Item .\.env.example .\.env
 New-Item -ItemType Directory -Force .\private | Out-Null
 ```
-
-Sau khi hai pull request được merge, cập nhật tên branch trong hai lệnh
-clone theo branch mà nhóm chọn để phát hành.
 
 ## 3. Tạo chứng chỉ HTTPS local
 
